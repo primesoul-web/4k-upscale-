@@ -11,7 +11,7 @@ const REF_CAM_TARGET := Vector3(0.5, 0.9, 6.0)
 const REF_CAM_FOV := 58.0
 
 var _screenshot_path: String = ""
-var _frames_to_wait: int = 5
+var _frames_to_wait: int = 20
 var _elapsed_frames: int = 0
 var _race_time: float = 0.0
 var _use_ref_cam: bool = true
@@ -20,6 +20,7 @@ var _custom_pos: Vector3 = Vector3.ZERO
 var _custom_target: Vector3 = Vector3.ZERO
 var _custom_fov: float = 58.0
 var _has_custom_cam: bool = false
+var _hero_gi_override: String = ""
 var _active: bool = false
 
 
@@ -29,8 +30,9 @@ func _ready() -> void:
 		if arg.begins_with("--screenshot="):
 			_screenshot_path = arg.substr("--screenshot=".length())
 			_active = true
-		elif arg.begins_with("--frames="):
-			_frames_to_wait = maxi(2, int(arg.substr("--frames=".length())))
+		elif arg.begins_with("--frames=") or arg.begins_with("--warmup-frames="):
+			var eq: int = arg.find("=")
+			_frames_to_wait = maxi(2, int(arg.substr(eq + 1)))
 		elif arg.begins_with("--race-time="):
 			_race_time = maxf(0.0, float(arg.substr("--race-time=".length())))
 		elif arg.begins_with("--use-ref-cam="):
@@ -44,6 +46,8 @@ func _ready() -> void:
 			_custom_target = _parse_vec3(arg.substr("--cam-target=".length()))
 		elif arg.begins_with("--cam-fov="):
 			_custom_fov = float(arg.substr("--cam-fov=".length()))
+		elif arg.begins_with("--hero-gi-mode="):
+			_hero_gi_override = arg.substr("--hero-gi-mode=".length()).to_lower()
 
 	if _active:
 		call_deferred("_prepare_deterministic_frame")
@@ -57,6 +61,11 @@ func _parse_vec3(csv: String) -> Vector3:
 
 
 func _prepare_deterministic_frame() -> void:
+	var forest: Node = get_parent().get_node_or_null("ForestSystem")
+	if forest != null and not _hero_gi_override.is_empty():
+		var target_mode: int = GeometryInstance3D.GI_MODE_STATIC if _hero_gi_override == "static" else GeometryInstance3D.GI_MODE_DYNAMIC
+		forest.call("set_hero_gi_mode", target_mode)
+
 	var race_mgr: Node = get_parent().get_node_or_null("RaceManager")
 	if race_mgr != null and race_mgr.has_method("reset_race"):
 		race_mgr.set("is_running", false)

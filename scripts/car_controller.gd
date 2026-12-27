@@ -123,6 +123,7 @@ func _apply_shared_pbr_materials() -> void:
 		if not (child is MeshInstance3D) or child.mesh == null:
 			continue
 		var mi := child as MeshInstance3D
+		mi.gi_mode = GeometryInstance3D.GI_MODE_DYNAMIC
 		for s in range(mi.mesh.get_surface_count()):
 			var src_mat: Material = mi.mesh.surface_get_material(s)
 			if src_mat == null or src_mat.resource_name == "CarPaint":

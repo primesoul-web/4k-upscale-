@@ -15,6 +15,7 @@ signal forest_built(total_instances: int, chunk_nodes: int)
 @export var min_understory_clearance: float = 14.2 # barrier outer @ 9.7 m + 4.5 m buffer
 @export var hero_lod_distance: float = 220.0
 @export var impostor_max_distance: float = 2400.0
+@export var hero_gi_mode: GeometryInstance3D.GIMode = GeometryInstance3D.GI_MODE_STATIC
 
 @export_group("Materials")
 @export var bark_material: Material = preload("res://materials/tree_bark_mat.tres")
@@ -211,7 +212,8 @@ func build_forest() -> void:
 					colors,
 					0.0,
 					hero_lod_distance,
-					true
+					true,
+					hero_gi_mode
 				)
 				chunk_group.add_child(hero_mmi)
 				total_hero_instances += count
@@ -224,7 +226,8 @@ func build_forest() -> void:
 					colors,
 					hero_lod_distance - 2.0,
 					impostor_max_distance,
-					false
+					false,
+					GeometryInstance3D.GI_MODE_DISABLED
 				)
 				chunk_group.add_child(lod_mmi)
 				total_lod_instances += count
@@ -375,6 +378,14 @@ func _find_first_mesh(node: Node) -> MeshInstance3D:
 	return null
 
 
+func set_hero_gi_mode(mode: GeometryInstance3D.GIMode) -> void:
+	hero_gi_mode = mode
+	for chunk in get_children():
+		for child in chunk.get_children():
+			if child is MultiMeshInstance3D and child.name.ends_with("_Hero"):
+				(child as MultiMeshInstance3D).gi_mode = mode
+
+
 func _create_multimesh_node(
 	node_name: String,
 	mesh: Mesh,
@@ -382,7 +393,8 @@ func _create_multimesh_node(
 	colors: Array[Color],
 	range_begin: float,
 	range_end: float,
-	cast_shadows: bool
+	cast_shadows: bool,
+	gi_mode_val: GeometryInstance3D.GIMode
 ) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -416,4 +428,5 @@ func _create_multimesh_node(
 		if cast_shadows
 		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	)
+	mmi.gi_mode = gi_mode_val
 	return mmi

@@ -61,6 +61,11 @@ enum LightingPreset {
 		layer_shadows = value
 		_apply_if_ready()
 
+@export var layer_gi: bool = true:
+	set(value):
+		layer_gi = value
+		_apply_if_ready()
+
 @export var layer_clouds_and_sky: bool = true:
 	set(value):
 		layer_clouds_and_sky = value
@@ -84,6 +89,11 @@ enum LightingPreset {
 @export_group("Scene References")
 @export var sun_light_path: NodePath = NodePath("SunLight")
 @export var world_env_path: NodePath = NodePath("WorldEnv")
+
+const AMBIENT_SKY_CONTRIB_BASE := 0.85
+const AMBIENT_ENERGY_BASE := 0.52
+const AMBIENT_SKY_CONTRIB_GI := 0.65
+const AMBIENT_ENERGY_GI := 0.32
 
 var _sun_light: DirectionalLight3D
 var _world_env: WorldEnvironment
@@ -111,6 +121,7 @@ func get_state() -> Dictionary:
 		"layer_wet_asphalt": layer_wet_asphalt,
 		"layer_reflections": layer_reflections,
 		"layer_shadows": layer_shadows,
+		"layer_gi": layer_gi,
 		"layer_clouds_and_sky": layer_clouds_and_sky,
 		"layer_particles_spray": layer_particles_spray,
 		"layer_car_lights": layer_car_lights,
@@ -142,9 +153,12 @@ func apply_environment_state() -> void:
 			sky_mat.set_shader_parameter("cloud_speed", cloud_speed)
 			sky_mat.set_shader_parameter("storm_darkness", storm_darkness)
 
-		env.sdfgi_enabled = false
-		env.ssao_enabled = false
-		env.ssil_enabled = false
+		env.sdfgi_enabled = layer_gi
+		env.ssil_enabled = layer_gi
+		env.ssao_enabled = layer_gi
+		env.ambient_light_sky_contribution = AMBIENT_SKY_CONTRIB_GI if layer_gi else AMBIENT_SKY_CONTRIB_BASE
+		env.ambient_light_energy = AMBIENT_ENERGY_GI if layer_gi else AMBIENT_ENERGY_BASE
+
 		env.ssr_enabled = layer_reflections
 		env.volumetric_fog_enabled = false
 		env.glow_enabled = layer_post_processing

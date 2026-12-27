@@ -330,6 +330,7 @@ func _create_mesh_instance(mesh_name: String, mesh: Mesh, material: Material = n
 	var mi := MeshInstance3D.new()
 	mi.name = mesh_name
 	mi.mesh = mesh
+	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
 	if material != null:
 		mi.material_override = material
 	_generated_root.add_child(mi)
