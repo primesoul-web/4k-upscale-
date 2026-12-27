@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/concrete_albedo.png" id="1_albedo"]
+[ext_resource type="Texture2D" path="res://assets/textures/concrete_roughness.png" id="2_rough"]
+
+[resource]
+resource_name = "ShoulderPBR"
+albedo_color = Color(0.68, 0.7, 0.68, 1)
+albedo_texture = ExtResource("1_albedo")
+metallic = 0.0
+roughness = 1.0
+roughness_texture = ExtResource("2_rough")
+roughness_texture_channel = 0

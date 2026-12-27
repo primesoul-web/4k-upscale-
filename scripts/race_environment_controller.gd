@@ -99,10 +99,22 @@ func apply_environment_state() -> void:
 
 	if _world_env != null and _world_env.environment != null:
 		var env: Environment = _world_env.environment
-		# Keep baseline intentionally flat and bare-bones unless future layers are enabled.
+		# Always keep BG_SKY active so the cloudless ProceduralSkyMaterial supplies IBL radiance for PBR metals/clearcoat.
 		if not layer_clouds_and_sky:
-			env.background_mode = Environment.BG_COLOR
-			env.background_color = Color(0.45, 0.65, 0.90, 1.0)
+			env.background_mode = Environment.BG_SKY
+			if env.sky == null:
+				var sky := Sky.new()
+				var psm := ProceduralSkyMaterial.new()
+				psm.sky_top_color = Color(0.20, 0.46, 0.84, 1.0)
+				psm.sky_horizon_color = Color(0.56, 0.74, 0.93, 1.0)
+				psm.sky_curve = 0.14
+				psm.ground_bottom_color = Color(0.14, 0.22, 0.12, 1.0)
+				psm.ground_horizon_color = Color(0.38, 0.48, 0.36, 1.0)
+				psm.ground_curve = 0.08
+				sky.sky_material = psm
+				env.sky = sky
+			env.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+			env.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
 		env.sdfgi_enabled = false
 		env.ssao_enabled = false
 		env.ssil_enabled = false

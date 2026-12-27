@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "BrakeCaliper"
+albedo_color = Color(0.88, 0.14, 0.1, 1)
+metallic = 0.2
+roughness = 0.3
+clearcoat_enabled = true
+clearcoat = 0.9
+clearcoat_roughness = 0.08

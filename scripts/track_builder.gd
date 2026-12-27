@@ -130,15 +130,15 @@ static func create_default_circuit_curve() -> Curve3D:
 
 func _load_fallback_materials() -> void:
 	if asphalt_material == null:
-		asphalt_material = load("res://materials/asphalt_flat.tres")
+		asphalt_material = load("res://materials/asphalt_pbr.tres")
 	if curb_red_material == null:
-		curb_red_material = load("res://materials/curb_red_flat.tres")
+		curb_red_material = load("res://materials/curb_red_pbr.tres")
 	if curb_white_material == null:
-		curb_white_material = load("res://materials/curb_white_flat.tres")
+		curb_white_material = load("res://materials/curb_white_pbr.tres")
 	if shoulder_material == null:
-		shoulder_material = load("res://materials/shoulder_flat.tres")
+		shoulder_material = load("res://materials/shoulder_pbr.tres")
 	if barrier_material == null:
-		barrier_material = load("res://materials/barrier_flat.tres")
+		barrier_material = load("res://materials/barrier_pbr.tres")
 
 
 func _clear_generated_meshes() -> void:

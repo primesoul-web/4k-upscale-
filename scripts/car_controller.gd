@@ -9,7 +9,17 @@ extends Node3D
 @export var rear_wheel_radius: float = 0.36
 @export var max_steer_angle_deg: float = 28.0
 @export var wheelbase: float = 2.86
-@export var baseline_flat_materials: bool = true
+
+@export_group("PBR Materials")
+@export var car_paint_material: StandardMaterial3D = preload("res://materials/car_paint_pbr.tres")
+@export var carbon_fiber_material: StandardMaterial3D = preload("res://materials/carbon_fiber_pbr.tres")
+@export var alloy_rim_material: StandardMaterial3D = preload("res://materials/alloy_rim_pbr.tres")
+@export var brake_disc_material: StandardMaterial3D = preload("res://materials/brake_disc_pbr.tres")
+@export var brake_caliper_material: StandardMaterial3D = preload("res://materials/brake_caliper_pbr.tres")
+@export var rubber_material: StandardMaterial3D = preload("res://materials/rubber_pbr.tres")
+@export var glass_material: StandardMaterial3D = preload("res://materials/glass_pbr.tres")
+@export var headlight_material: StandardMaterial3D = preload("res://materials/headlight_pbr.tres")
+@export var taillight_material: StandardMaterial3D = preload("res://materials/taillight_pbr.tres")
 
 # Anchor references exposed for future weather/lighting/spray layers.
 @onready var wheel_spray_fl: Marker3D = $WheelSpray_FL
@@ -50,8 +60,7 @@ var _paint_material: StandardMaterial3D
 
 func _ready() -> void:
 	_bind_model_nodes()
-	if baseline_flat_materials:
-		_enforce_baseline_flat_non_paint_materials()
+	_apply_shared_pbr_materials()
 
 
 func _bind_model_nodes() -> void:
@@ -93,9 +102,23 @@ func _bind_model_nodes() -> void:
 	_bound = true
 
 
-func _enforce_baseline_flat_non_paint_materials() -> void:
+func _get_pbr_slot_map() -> Dictionary:
+	return {
+		"CarbonFiber": carbon_fiber_material,
+		"AlloyRim": alloy_rim_material,
+		"BrakeDisc": brake_disc_material,
+		"BrakeCaliper": brake_caliper_material,
+		"Rubber": rubber_material,
+		"Glass": glass_material,
+		"Headlight": headlight_material,
+		"Taillight": taillight_material,
+	}
+
+
+func _apply_shared_pbr_materials() -> void:
 	if model_root == null:
 		return
+	var slot_map: Dictionary = _get_pbr_slot_map()
 	for child in model_root.get_children():
 		if not (child is MeshInstance3D) or child.mesh == null:
 			continue
@@ -104,12 +127,9 @@ func _enforce_baseline_flat_non_paint_materials() -> void:
 			var src_mat: Material = mi.mesh.surface_get_material(s)
 			if src_mat == null or src_mat.resource_name == "CarPaint":
 				continue
-			if src_mat is BaseMaterial3D:
-				var flat_copy := src_mat.duplicate() as BaseMaterial3D
-				flat_copy.roughness = 1.0
-				flat_copy.metallic = 0.0
-				flat_copy.metallic_specular = 0.0
-				mi.set_surface_override_material(s, flat_copy)
+			var replacement: Material = slot_map.get(src_mat.resource_name)
+			if replacement != null:
+				mi.set_surface_override_material(s, replacement)
 
 
 func set_livery_color(color: Color) -> void:
@@ -117,15 +137,13 @@ func set_livery_color(color: Color) -> void:
 	if model_root == null:
 		return
 
-	_paint_material = StandardMaterial3D.new()
+	_apply_shared_pbr_materials()
+
+	# Duplicate the PBR CarPaint resource and only swap albedo_color so metallic/roughness/clearcoat stay intact.
+	_paint_material = car_paint_material.duplicate() as StandardMaterial3D
 	_paint_material.resource_name = "CarPaint"
 	_paint_material.albedo_color = color
-	_paint_material.roughness = 1.0
-	_paint_material.metallic = 0.0
-	_paint_material.metallic_specular = 0.0
 
-	# Override ONLY the CarPaint material slot across every imported child mesh
-	# so CarbonFiber, Rubber, BrakeDisc, Glass, Headlight, and Taillight stay intact.
 	for child in model_root.get_children():
 		if not (child is MeshInstance3D) or child.mesh == null:
 			continue

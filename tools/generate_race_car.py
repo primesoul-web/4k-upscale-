@@ -89,15 +89,17 @@ def make_material(name, rgba, metallic=0.0, roughness=0.95):
 
 
 def create_materials():
-    # Exact slot names required for clean per-part shading in Godot.
+    # Exact slot names required for clean per-part PBR shading in Godot.
     return {
-        "CarPaint": make_material("CarPaint", (0.84, 0.16, 0.16, 1.0), metallic=0.0, roughness=0.95),
-        "CarbonFiber": make_material("CarbonFiber", (0.13, 0.14, 0.16, 1.0), metallic=0.0, roughness=0.95),
-        "Rubber": make_material("Rubber", (0.08, 0.08, 0.09, 1.0), metallic=0.0, roughness=1.0),
-        "BrakeDisc": make_material("BrakeDisc", (0.50, 0.52, 0.56, 1.0), metallic=0.0, roughness=0.85),
-        "Glass": make_material("Glass", (0.11, 0.16, 0.24, 1.0), metallic=0.0, roughness=0.85),
-        "Headlight": make_material("Headlight", (0.93, 0.95, 0.98, 1.0), metallic=0.0, roughness=0.80),
-        "Taillight": make_material("Taillight", (0.84, 0.10, 0.10, 1.0), metallic=0.0, roughness=0.80),
+        "CarPaint": make_material("CarPaint", (0.84, 0.16, 0.16, 1.0), metallic=0.88, roughness=0.28),
+        "CarbonFiber": make_material("CarbonFiber", (0.12, 0.13, 0.15, 1.0), metallic=0.05, roughness=0.28),
+        "AlloyRim": make_material("AlloyRim", (0.46, 0.48, 0.52, 1.0), metallic=1.0, roughness=0.30),
+        "Rubber": make_material("Rubber", (0.04, 0.04, 0.045, 1.0), metallic=0.0, roughness=0.78),
+        "BrakeDisc": make_material("BrakeDisc", (0.68, 0.70, 0.74, 1.0), metallic=1.0, roughness=0.34),
+        "BrakeCaliper": make_material("BrakeCaliper", (0.86, 0.12, 0.10, 1.0), metallic=0.20, roughness=0.30),
+        "Glass": make_material("Glass", (0.06, 0.09, 0.14, 1.0), metallic=0.10, roughness=0.06),
+        "Headlight": make_material("Headlight", (0.93, 0.96, 1.0, 1.0), metallic=0.0, roughness=0.08),
+        "Taillight": make_material("Taillight", (0.84, 0.08, 0.06, 1.0), metallic=0.0, roughness=0.08),
     }
 
 
@@ -355,8 +357,8 @@ def build_front_wing(mats):
             rot_euler=(math.radians(14.0), 0.0, side * math.radians(-8.0)),
             mat_index=0,
         )
-        # Wing endplates (CarPaint outer accent)
-        add_box(bm, (side * 0.975, 2.15, 0.21), (0.036, 0.42, 0.28), mat_index=1)
+        # Wing endplates (CarbonFiber for dark aero contrast against CarPaint)
+        add_box(bm, (side * 0.975, 2.15, 0.21), (0.036, 0.42, 0.28), mat_index=0)
         # Side diveplane / canard tucked low onto bumper edge
         add_box(
             bm,
@@ -368,7 +370,7 @@ def build_front_wing(mats):
         # Short mounting pylons kept strictly UNDER the sloping nose (zero hood poke-through!)
         add_box(bm, (side * 0.22, 2.18, 0.145), (0.035, 0.16, 0.12), mat_index=0)
 
-    obj = create_mesh_obj("FrontWing", bm, [mats["CarbonFiber"], mats["CarPaint"]])
+    obj = create_mesh_obj("FrontWing", bm, [mats["CarbonFiber"]])
     finalize_mesh(obj, sharp_angle_deg=38.0, bevel_width=0.007, bevel_segments=1, apply_location=True)
     return obj
 
@@ -386,10 +388,10 @@ def build_rear_wing(mats):
     for side in (-1.0, 1.0):
         # Sleek narrow swan-neck pylons seated on rear deck
         add_box(bm, (side * 0.24, -2.02, 0.87), (0.032, 0.20, 0.32), rot_euler=(math.radians(16.0), 0.0, 0.0), mat_index=0)
-        # Sleeker angled endplates (height 0.34 m, centered cleanly on airfoil)
-        add_box(bm, (side * 0.945, -2.15, 0.92), (0.036, 0.44, 0.34), mat_index=1)
+        # Sleeker angled endplates (CarbonFiber)
+        add_box(bm, (side * 0.945, -2.15, 0.92), (0.036, 0.44, 0.34), mat_index=0)
 
-    obj = create_mesh_obj("RearWing", bm, [mats["CarbonFiber"], mats["CarPaint"]])
+    obj = create_mesh_obj("RearWing", bm, [mats["CarbonFiber"]])
     finalize_mesh(obj, sharp_angle_deg=38.0, bevel_width=0.007, bevel_segments=1, apply_location=True)
     return obj
 
@@ -408,8 +410,12 @@ def build_floor_diffuser(mats):
     for x_pos in (-0.64, -0.32, 0.0, 0.32, 0.64):
         add_box(bm, (x_pos, -2.02, 0.19), (0.028, 0.56, 0.21), rot_euler=(math.radians(-8.0), 0.0, 0.0), mat_index=0)
 
-    obj = create_mesh_obj("FloorDiffuser", bm, [mats["CarbonFiber"]])
-    finalize_mesh(obj, sharp_angle_deg=38.0, bevel_width=0.006, bevel_segments=1, apply_location=True)
+    # Centered rear FIA rain-light block mounted at trailing edge of the center diffuser strake.
+    add_box(bm, (0.0, -2.292, 0.27), (0.145, 0.042, 0.16), mat_index=0) # carbon housing bezel
+    add_box(bm, (0.0, -2.312, 0.27), (0.115, 0.026, 0.13), mat_index=1) # Taillight lens element
+
+    obj = create_mesh_obj("FloorDiffuser", bm, [mats["CarbonFiber"], mats["Taillight"]])
+    finalize_mesh(obj, sharp_angle_deg=38.0, bevel_width=0.005, bevel_segments=1, apply_location=True)
     return obj
 
 
@@ -435,15 +441,15 @@ def build_taillight_lenses(mats):
     objs = []
     for label, side in (("TaillightLens_L", -1.0), ("TaillightLens_R", 1.0)):
         bm = bmesh.new()
-        # Flush razor LED blades inset inside the rear fascia.
+        # Enlarged, sharper horizontal LED taillight blades inset cleanly across the rear fascia.
         add_box(
             bm,
-            (side * 0.48, -2.285, 0.61),
-            (0.38, 0.036, 0.056),
+            (side * 0.44, -2.290, 0.615),
+            (0.49, 0.048, 0.074),
             mat_index=0,
         )
         obj = create_mesh_obj(label, bm, [mats["Taillight"]])
-        finalize_mesh(obj, sharp_angle_deg=45.0, bevel_width=0.007, bevel_segments=2, apply_location=True)
+        finalize_mesh(obj, sharp_angle_deg=40.0, bevel_width=0.004, bevel_segments=1, apply_location=True)
         objs.append(obj)
     return objs
 
@@ -452,7 +458,7 @@ def build_wheel_assembly(name, axle_pos, radius, width, side_sign, mats):
     """
     Create a wheel+tire+rim+brake_disc assembly centered strictly at local (0, 0, 0)
     with object origin at `axle_pos`. Axle runs along local X; radial plane is Y-Z.
-    Material slots: [Rubber, CarbonFiber (rim spokes/barrel), BrakeDisc (rotor, lip, center-lock)].
+    Material slots: [Rubber, CarbonFiber (inner barrel), BrakeDisc (rotor), AlloyRim (spokes, lip, center-lock)].
     """
     bm = bmesh.new()
     segs = 28
@@ -490,7 +496,7 @@ def build_wheel_assembly(name, axle_pos, radius, width, side_sign, mats):
 
     rot_y90 = Matrix.Rotation(math.pi * 0.5, 4, "Y")
 
-    # Recessed dark inner wheel drum backing (kept deep inside so rotor + spokes pop clearly!).
+    # Recessed dark inner wheel drum backing (CarbonFiber, index 1).
     res_drum = bmesh.ops.create_cone(
         bm,
         cap_ends=True,
@@ -506,7 +512,7 @@ def build_wheel_assembly(name, axle_pos, radius, width, side_sign, mats):
         if all(v in drum_set for v in f.verts):
             f.material_index = 1 # CarbonFiber
 
-    # Outer hollow rim lip flange (BrakeDisc brushed alloy ring)
+    # Outer hollow rim lip flange (AlloyRim, index 3).
     outer_x = side_sign * (half_w * 0.72)
     lip_segs = 24
     outer_ring_a, outer_ring_b, outer_ring_c, outer_ring_d = [], [], [], []
@@ -527,9 +533,9 @@ def build_wheel_assembly(name, axle_pos, radius, width, side_sign, mats):
             (outer_ring_b[k], outer_ring_b[kn], outer_ring_d[kn], outer_ring_d[k]),
         ):
             f = bm.faces.new(quad)
-            f.material_index = 2 # BrakeDisc
+            f.material_index = 3 # AlloyRim
 
-    # Vented metallic brake disc rotor sitting visibly behind the spokes!
+    # Vented metallic brake disc rotor sitting visibly behind the spokes (BrakeDisc, index 2).
     disc_r = radius * 0.50
     disc_x = side_sign * (half_w * 0.34)
     res_disc = bmesh.ops.create_cone(
@@ -547,7 +553,7 @@ def build_wheel_assembly(name, axle_pos, radius, width, side_sign, mats):
         if all(v in disc_set for v in f.verts):
             f.material_index = 2 # BrakeDisc
 
-    # Bold proud 5 twin Y-spokes on the outer wheel face (CarbonFiber dark anthracite)
+    # Bold proud 5 twin Y-spokes on the outer wheel face (AlloyRim, index 3).
     spoke_x = side_sign * (half_w * 0.78)
     for i in range(5):
         base_ang = (float(i) / 5.0) * math.tau
@@ -559,12 +565,12 @@ def build_wheel_assembly(name, axle_pos, radius, width, side_sign, mats):
             add_box(
                 bm,
                 (spoke_x, cy, cz),
-                (0.036, rim_r * 0.78, 0.030),
+                (0.036, rim_r * 0.78, 0.032),
                 rot_euler=(ang, 0.0, 0.0),
-                mat_index=1,
+                mat_index=3, # AlloyRim
             )
 
-    # Center-lock nut (BrakeDisc alloy accent)
+    # Center-lock nut (AlloyRim, index 3).
     res_hub = bmesh.ops.create_cone(
         bm,
         cap_ends=True,
@@ -578,9 +584,9 @@ def build_wheel_assembly(name, axle_pos, radius, width, side_sign, mats):
     hub_set = set(res_hub["verts"])
     for f in bm.faces:
         if all(v in hub_set for v in f.verts):
-            f.material_index = 2
+            f.material_index = 3 # AlloyRim
 
-    obj = create_mesh_obj(name, bm, [mats["Rubber"], mats["CarbonFiber"], mats["BrakeDisc"]])
+    obj = create_mesh_obj(name, bm, [mats["Rubber"], mats["CarbonFiber"], mats["BrakeDisc"], mats["AlloyRim"]])
     obj.location = Vector(axle_pos)
     finalize_mesh(obj, sharp_angle_deg=44.0, bevel_width=0.0, apply_location=False)
     return obj
@@ -603,7 +609,7 @@ def build_brake_caliper(name, axle_pos, disc_radius, width, side_sign, front_boo
         rot_euler=(math.radians(-20.0 if front_bool else 20.0), 0.0, 0.0),
         mat_index=0,
     )
-    obj = create_mesh_obj(name, bm, [mats["CarPaint"]])
+    obj = create_mesh_obj(name, bm, [mats["BrakeCaliper"]])
     obj.location = Vector(axle_pos)
     finalize_mesh(obj, sharp_angle_deg=40.0, bevel_width=0.008, bevel_segments=1, apply_location=False)
     return obj

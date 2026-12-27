@@ -37,5 +37,5 @@ func _update_text() -> void:
 	var seed_val: int = _race_manager.race_seed if _race_manager != null else 0
 	var mode_str: String = "PLAYER (Car 0)" if (_race_manager != null and _race_manager.player_controls_car_0) else "AI PACK (8 Cars)"
 	var cam_str: String = "GRID" if (_camera_rig != null and _camera_rig.is_static_camera_active()) else "CHASE"
-	var rain_str: String = "RAIN" if (_env_ctrl != null and _env_ctrl.weather_rain) else "DRY FLAT"
+	var rain_str: String = "RAIN" if (_env_ctrl != null and _env_ctrl.weather_rain) else "DRY PBR"
 	status_label.text = "t=%.2fs | Seed %d | %s | Cam: %s | %s\n[R] Replay  [P] Player/AI  [C] Camera  [H] HUD" % [t, seed_val, mode_str, cam_str, rain_str]

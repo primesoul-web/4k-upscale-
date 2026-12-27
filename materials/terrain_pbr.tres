@@ -1,0 +1,10 @@
+[gd_resource type="StandardMaterial3D" load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/terrain_albedo.png" id="1_albedo"]
+
+[resource]
+resource_name = "TerrainPBR"
+albedo_texture = ExtResource("1_albedo")
+metallic = 0.0
+roughness = 0.92
+uv1_scale = Vector3(48, 48, 48)

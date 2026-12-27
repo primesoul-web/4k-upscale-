@@ -1,0 +1,13 @@
+[gd_resource type="StandardMaterial3D" load_steps=2 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/brake_disc_roughness.png" id="1_rough"]
+
+[resource]
+resource_name = "BrakeDisc"
+albedo_color = Color(0.72, 0.74, 0.78, 1)
+metallic = 1.0
+roughness = 1.0
+roughness_texture = ExtResource("1_rough")
+roughness_texture_channel = 0
+uv1_triplanar = true
+uv1_scale = Vector3(2.8, 2.8, 2.8)

@@ -1,0 +1,14 @@
+[gd_resource type="StandardMaterial3D" load_steps=3 format=3]
+
+[ext_resource type="Texture2D" path="res://assets/textures/rubber_albedo.png" id="1_albedo"]
+[ext_resource type="Texture2D" path="res://assets/textures/rubber_roughness.png" id="2_rough"]
+
+[resource]
+resource_name = "Rubber"
+albedo_texture = ExtResource("1_albedo")
+metallic = 0.0
+roughness = 1.0
+roughness_texture = ExtResource("2_rough")
+roughness_texture_channel = 0
+uv1_scale = Vector3(2.5, 2.5, 2.5)
+uv1_triplanar = true
