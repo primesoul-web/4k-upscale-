@@ -56,7 +56,7 @@ enum LightingPreset {
 		layer_reflections = value
 		_apply_if_ready()
 
-@export var layer_shadows: bool = false:
+@export var layer_shadows: bool = true:
 	set(value):
 		layer_shadows = value
 		_apply_if_ready()
@@ -127,6 +127,7 @@ func get_sky_shader_material() -> ShaderMaterial:
 func apply_environment_state() -> void:
 	if _sun_light != null:
 		_sun_light.shadow_enabled = layer_shadows
+		_sun_light.shadow_contact_shadows_allow = layer_shadows
 
 	if _world_env != null and _world_env.environment != null:
 		var env: Environment = _world_env.environment

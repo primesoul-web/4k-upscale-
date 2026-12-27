@@ -86,15 +86,15 @@ float sample_cloud_density(vec3 world_pos, float t_offset, bool with_detail) {
 	p += vec3(1.85, 0.35, -0.65);
 
 	float base = fbm_billow(p);
-	float thresh = mix(0.76, 0.24, cloud_coverage);
-	float d = smoothstep(thresh, thresh + 0.32, base) * h_shape;
+	float thresh = mix(0.75, 0.24, cloud_coverage);
+	float d = smoothstep(thresh, thresh + 0.22, base) * h_shape;
 	if (d <= 0.002) {
 		return 0.0;
 	}
 
 	if (with_detail) {
-		float erode = noise3d(p * 3.8 + vec3(0.0, t_offset * 0.25, 0.0));
-		d = max(0.0, d - (1.0 - erode) * 0.16 * (1.0 - h * 0.35));
+		float erode = noise3d(p * 4.1 + vec3(0.0, t_offset * 0.25, 0.0));
+		d = max(0.0, d - (1.0 - erode) * 0.22 * (1.0 - h * 0.30));
 	}
 	return d * cloud_density;
 }
@@ -158,13 +158,13 @@ void sky() {
 						vec3 lp = pos + sun_dir * (180.0 * float(j + 1));
 						light_tau += sample_cloud_density(lp, t_drift, false) * 0.55;
 					}
-					float direct_lit = exp(-light_tau * 1.45);
-					// Ambient occlusion slightly darker near cloud bases.
+					float direct_lit = exp(-light_tau * 1.85);
+					// Ambient occlusion darker near cloud bases for sculpted cumulus relief.
 					float h_norm = clamp((pos.y - CLOUD_BASE) / (CLOUD_TOP - CLOUD_BASE), 0.0, 1.0);
-					float amb_lit = mix(0.45, 1.0, h_norm);
+					float amb_lit = mix(0.36, 1.0, h_norm);
 
-					vec3 scatter = amb_col * amb_lit + sun_col * direct_lit * (0.68 + 0.52 * phase);
-					float alpha = 1.0 - exp(-d * step_len * 0.00145);
+					vec3 scatter = amb_col * amb_lit + sun_col * direct_lit * (0.76 + 0.56 * phase);
+					float alpha = 1.0 - exp(-d * step_len * 0.00185);
 					light_energy += transmittance * scatter * alpha;
 					transmittance *= (1.0 - alpha);
 					if (transmittance < 0.03) {

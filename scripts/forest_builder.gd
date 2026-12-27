@@ -210,7 +210,8 @@ func build_forest() -> void:
 					xforms,
 					colors,
 					0.0,
-					hero_lod_distance
+					hero_lod_distance,
+					true
 				)
 				chunk_group.add_child(hero_mmi)
 				total_hero_instances += count
@@ -222,7 +223,8 @@ func build_forest() -> void:
 					xforms,
 					colors,
 					hero_lod_distance - 2.0,
-					impostor_max_distance
+					impostor_max_distance,
+					false
 				)
 				chunk_group.add_child(lod_mmi)
 				total_lod_instances += count
@@ -379,7 +381,8 @@ func _create_multimesh_node(
 	xforms: Array[Transform3D],
 	colors: Array[Color],
 	range_begin: float,
-	range_end: float
+	range_end: float,
+	cast_shadows: bool
 ) -> MultiMeshInstance3D:
 	var mm := MultiMesh.new()
 	mm.transform_format = MultiMesh.TRANSFORM_3D
@@ -408,5 +411,9 @@ func _create_multimesh_node(
 	mmi.visibility_range_begin = range_begin
 	mmi.visibility_range_end = range_end
 	mmi.visibility_range_fade_mode = GeometryInstance3D.VISIBILITY_RANGE_FADE_DISABLED
-	mmi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mmi.cast_shadow = (
+		GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		if cast_shadows
+		else GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	)
 	return mmi

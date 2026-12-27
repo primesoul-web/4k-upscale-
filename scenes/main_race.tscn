@@ -65,12 +65,26 @@ corner_radius_bottom_left = 4
 
 [node name="MainRace" type="Node3D"]
 script = ExtResource("1_envctrl")
+layer_shadows = true
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.469472, 0.359127, -0.806613, 0.000000, 0.913545, 0.406737, 0.882948, -0.190951, 0.428884, 0, 50, 0)
 light_color = Color(1, 0.96, 0.9, 1)
 light_energy = 1.25
-shadow_enabled = false
+shadow_enabled = true
+shadow_bias = 0.03
+shadow_normal_bias = 1.25
+shadow_blur = 1.2
+shadow_contact_shadows_allow = true
+shadow_contact_shadows_blur = 0.85
+directional_shadow_mode = 2
+directional_shadow_split_1 = 0.07
+directional_shadow_split_2 = 0.2
+directional_shadow_split_3 = 0.47
+directional_shadow_blend_splits = true
+directional_shadow_fade_start = 0.85
+directional_shadow_max_distance = 220.0
+directional_shadow_pancake_size = 20.0
 
 [node name="WorldEnv" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_baseline")
