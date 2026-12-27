@@ -1,19 +1,15 @@
 class_name CarController
 extends Node3D
-## Reusable flat-shaded racing car visual controller.
-## Forward direction is -Z; origin sits at ground level centered between the 4 wheels.
+## Reusable race car controller wrapping an instanced Blender glTF 2.0 model (CarModel).
+## Forward direction is -Z; origin sits at ground level centered between the four wheels.
+## Re-exporting assets/models/race_car.glb preserves this script, anchors, and animation logic.
 
-@export var wheel_radius: float = 0.35
+@export var model_root_path: NodePath = NodePath("CarModel")
+@export var front_wheel_radius: float = 0.34
+@export var rear_wheel_radius: float = 0.36
 @export var max_steer_angle_deg: float = 28.0
-@export var wheelbase: float = 2.84
-
-@onready var chassis_mesh: MeshInstance3D = $Chassis
-@onready var wheel_fl_pivot: Node3D = $Wheel_FL
-@onready var wheel_fr_pivot: Node3D = $Wheel_FR
-@onready var wheel_fl_spin: Node3D = $Wheel_FL/WheelSpin_FL
-@onready var wheel_fr_spin: Node3D = $Wheel_FR/WheelSpin_FR
-@onready var wheel_rl_spin: Node3D = $Wheel_RL/WheelSpin_RL
-@onready var wheel_rr_spin: Node3D = $Wheel_RR/WheelSpin_RR
+@export var wheelbase: float = 2.86
+@export var baseline_flat_materials: bool = true
 
 # Anchor references exposed for future weather/lighting/spray layers.
 @onready var wheel_spray_fl: Marker3D = $WheelSpray_FL
@@ -26,51 +22,157 @@ extends Node3D
 @onready var taillight_r: Marker3D = $Taillight_R
 @onready var rear_wing_mist: Marker3D = $RearWingMist
 
-var _wheel_spin_angle: float = 0.0
+var model_root: Node3D
+var wheel_fl: MeshInstance3D
+var wheel_fr: MeshInstance3D
+var wheel_rl: MeshInstance3D
+var wheel_rr: MeshInstance3D
+var caliper_fl: MeshInstance3D
+var caliper_fr: MeshInstance3D
+var caliper_rl: MeshInstance3D
+var caliper_rr: MeshInstance3D
+var chassis: MeshInstance3D
+var front_wing: MeshInstance3D
+var rear_wing: MeshInstance3D
+var floor_diffuser: MeshInstance3D
+var cockpit_windshield: MeshInstance3D
+var headlight_lens_l: MeshInstance3D
+var headlight_lens_r: MeshInstance3D
+var taillight_lens_l: MeshInstance3D
+var taillight_lens_r: MeshInstance3D
+
+var _front_spin_angle: float = 0.0
+var _rear_spin_angle: float = 0.0
 var _steer_angle_rad: float = 0.0
+var _bound: bool = false
+var _paint_material: StandardMaterial3D
+
+
+func _ready() -> void:
+	_bind_model_nodes()
+	if baseline_flat_materials:
+		_enforce_baseline_flat_non_paint_materials()
+
+
+func _bind_model_nodes() -> void:
+	if _bound and model_root != null:
+		return
+	model_root = get_node_or_null(model_root_path) as Node3D
+	if model_root == null:
+		push_error("CarController: Missing CarModel instance.")
+		return
+
+	chassis = model_root.get_node_or_null("Chassis") as MeshInstance3D
+	front_wing = model_root.get_node_or_null("FrontWing") as MeshInstance3D
+	rear_wing = model_root.get_node_or_null("RearWing") as MeshInstance3D
+	floor_diffuser = model_root.get_node_or_null("FloorDiffuser") as MeshInstance3D
+	cockpit_windshield = model_root.get_node_or_null("CockpitWindshield") as MeshInstance3D
+	headlight_lens_l = model_root.get_node_or_null("HeadlightLens_L") as MeshInstance3D
+	headlight_lens_r = model_root.get_node_or_null("HeadlightLens_R") as MeshInstance3D
+	taillight_lens_l = model_root.get_node_or_null("TaillightLens_L") as MeshInstance3D
+	taillight_lens_r = model_root.get_node_or_null("TaillightLens_R") as MeshInstance3D
+
+	wheel_fl = model_root.get_node_or_null("Wheel_FL") as MeshInstance3D
+	wheel_fr = model_root.get_node_or_null("Wheel_FR") as MeshInstance3D
+	wheel_rl = model_root.get_node_or_null("Wheel_RL") as MeshInstance3D
+	wheel_rr = model_root.get_node_or_null("Wheel_RR") as MeshInstance3D
+
+	caliper_fl = model_root.get_node_or_null("BrakeCaliper_FL") as MeshInstance3D
+	caliper_fr = model_root.get_node_or_null("BrakeCaliper_FR") as MeshInstance3D
+	caliper_rl = model_root.get_node_or_null("BrakeCaliper_RL") as MeshInstance3D
+	caliper_rr = model_root.get_node_or_null("BrakeCaliper_RR") as MeshInstance3D
+
+	# YXZ order steers around local Y first, then rolls cleanly around local X axle without gimbal lock.
+	for w in [wheel_fl, wheel_fr, wheel_rl, wheel_rr]:
+		if w != null:
+			w.rotation_order = EULER_ORDER_YXZ
+	for c in [caliper_fl, caliper_fr, caliper_rl, caliper_rr]:
+		if c != null:
+			c.rotation_order = EULER_ORDER_YXZ
+
+	_bound = true
+
+
+func _enforce_baseline_flat_non_paint_materials() -> void:
+	if model_root == null:
+		return
+	for child in model_root.get_children():
+		if not (child is MeshInstance3D) or child.mesh == null:
+			continue
+		var mi := child as MeshInstance3D
+		for s in range(mi.mesh.get_surface_count()):
+			var src_mat: Material = mi.mesh.surface_get_material(s)
+			if src_mat == null or src_mat.resource_name == "CarPaint":
+				continue
+			if src_mat is BaseMaterial3D:
+				var flat_copy := src_mat.duplicate() as BaseMaterial3D
+				flat_copy.roughness = 1.0
+				flat_copy.metallic = 0.0
+				flat_copy.metallic_specular = 0.0
+				mi.set_surface_override_material(s, flat_copy)
 
 
 func set_livery_color(color: Color) -> void:
-	if chassis_mesh == null:
-		chassis_mesh = get_node_or_null("Chassis") as MeshInstance3D
-	if chassis_mesh == null:
+	_bind_model_nodes()
+	if model_root == null:
 		return
-	var mat := StandardMaterial3D.new()
-	mat.albedo_color = color
-	mat.roughness = 1.0
-	mat.metallic = 0.0
-	mat.metallic_specular = 0.0
-	chassis_mesh.material_override = mat
+
+	_paint_material = StandardMaterial3D.new()
+	_paint_material.resource_name = "CarPaint"
+	_paint_material.albedo_color = color
+	_paint_material.roughness = 1.0
+	_paint_material.metallic = 0.0
+	_paint_material.metallic_specular = 0.0
+
+	# Override ONLY the CarPaint material slot across every imported child mesh
+	# so CarbonFiber, Rubber, BrakeDisc, Glass, Headlight, and Taillight stay intact.
+	for child in model_root.get_children():
+		if not (child is MeshInstance3D) or child.mesh == null:
+			continue
+		var mi := child as MeshInstance3D
+		for s in range(mi.mesh.get_surface_count()):
+			var src_mat: Material = mi.mesh.surface_get_material(s)
+			if src_mat != null and src_mat.resource_name == "CarPaint":
+				mi.set_surface_override_material(s, _paint_material)
 
 
 func update_wheels(forward_speed: float, steer_angle_rad: float, delta: float) -> void:
+	if not _bound:
+		_bind_model_nodes()
+
 	var max_rad: float = deg_to_rad(max_steer_angle_deg)
 	_steer_angle_rad = clampf(steer_angle_rad, -max_rad, max_rad)
-	# Forward motion along -Z rolls the wheel top (+Y) toward -Z => negative X rotation.
-	_wheel_spin_angle = fposmod(_wheel_spin_angle - (forward_speed / maxf(wheel_radius, 0.05)) * delta, TAU)
+	# Forward motion along -Z rolls wheel top (+Y) toward -Z => negative X rotation.
+	_front_spin_angle = fposmod(_front_spin_angle - (forward_speed / maxf(front_wheel_radius, 0.05)) * delta, TAU)
+	_rear_spin_angle = fposmod(_rear_spin_angle - (forward_speed / maxf(rear_wheel_radius, 0.05)) * delta, TAU)
 
-	if wheel_fl_pivot != null:
-		wheel_fl_pivot.rotation.y = _steer_angle_rad
-	if wheel_fr_pivot != null:
-		wheel_fr_pivot.rotation.y = _steer_angle_rad
-	if wheel_fl_spin != null:
-		wheel_fl_spin.rotation.x = _wheel_spin_angle
-	if wheel_fr_spin != null:
-		wheel_fr_spin.rotation.x = _wheel_spin_angle
-	if wheel_rl_spin != null:
-		wheel_rl_spin.rotation.x = _wheel_spin_angle
-	if wheel_rr_spin != null:
-		wheel_rr_spin.rotation.x = _wheel_spin_angle
+	if wheel_fl != null:
+		wheel_fl.rotation.y = _steer_angle_rad
+		wheel_fl.rotation.x = _front_spin_angle
+	if wheel_fr != null:
+		wheel_fr.rotation.y = _steer_angle_rad
+		wheel_fr.rotation.x = _front_spin_angle
+	if wheel_rl != null:
+		wheel_rl.rotation.x = _rear_spin_angle
+	if wheel_rr != null:
+		wheel_rr.rotation.x = _rear_spin_angle
+
+	# Front brake calipers steer around the exact axle center without spinning.
+	if caliper_fl != null:
+		caliper_fl.rotation.y = _steer_angle_rad
+	if caliper_fr != null:
+		caliper_fr.rotation.y = _steer_angle_rad
 
 
 func reset_visuals() -> void:
-	_wheel_spin_angle = 0.0
+	_front_spin_angle = 0.0
+	_rear_spin_angle = 0.0
 	_steer_angle_rad = 0.0
 	update_wheels(0.0, 0.0, 0.0)
 
 
 func get_wheel_spin_angle() -> float:
-	return _wheel_spin_angle
+	return _front_spin_angle
 
 
 func get_steer_angle_rad() -> float:
@@ -88,4 +190,27 @@ func get_anchor_nodes() -> Dictionary:
 		"Taillight_L": taillight_l,
 		"Taillight_R": taillight_r,
 		"RearWingMist": rear_wing_mist,
+	}
+
+
+func get_model_parts() -> Dictionary:
+	_bind_model_nodes()
+	return {
+		"Chassis": chassis,
+		"FrontWing": front_wing,
+		"RearWing": rear_wing,
+		"FloorDiffuser": floor_diffuser,
+		"CockpitWindshield": cockpit_windshield,
+		"HeadlightLens_L": headlight_lens_l,
+		"HeadlightLens_R": headlight_lens_r,
+		"TaillightLens_L": taillight_lens_l,
+		"TaillightLens_R": taillight_lens_r,
+		"Wheel_FL": wheel_fl,
+		"Wheel_FR": wheel_fr,
+		"Wheel_RL": wheel_rl,
+		"Wheel_RR": wheel_rr,
+		"BrakeCaliper_FL": caliper_fl,
+		"BrakeCaliper_FR": caliper_fr,
+		"BrakeCaliper_RL": caliper_rl,
+		"BrakeCaliper_RR": caliper_rr,
 	}
