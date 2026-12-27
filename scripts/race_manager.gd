@@ -12,7 +12,7 @@ const LIVERY_COLORS: Array[Color] = [
 	Color(0.92, 0.76, 0.12, 1.0), # 2: Racing Yellow
 	Color(0.14, 0.68, 0.32, 1.0), # 3: Emerald Green
 	Color(0.94, 0.44, 0.10, 1.0), # 4: Sunset Orange
-	Color(0.92, 0.92, 0.90, 1.0), # 5: Pure White
+	Color(0.8745, 0.8941, 0.9176, 1.0), # 5: Off-White (#DFE4EA)
 	Color(0.12, 0.64, 0.68, 1.0), # 6: Slate Teal
 	Color(0.52, 0.24, 0.78, 1.0), # 7: Royal Purple
 ]

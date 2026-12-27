@@ -100,7 +100,11 @@ func _prepare_deterministic_frame() -> void:
 		cam_rig.call("snap_to_target")
 
 
-func _process(_delta: float) -> void:
+var _last_delta: float = 0.0
+
+
+func _process(delta: float) -> void:
+	_last_delta = delta
 	if not _active:
 		return
 	_elapsed_frames += 1
@@ -112,7 +116,13 @@ func _process(_delta: float) -> void:
 			if not dir_path.is_empty():
 				DirAccess.make_dir_recursive_absolute(dir_path)
 			var err: int = img.save_png(_screenshot_path)
-			print("SCREENSHOT_SAVED path=%s size=%dx%d race_time=%.2f err=%d" % [_screenshot_path, img.get_width(), img.get_height(), _race_time, err])
+			var draw_calls: int = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_DRAW_CALLS_IN_FRAME)
+			var primitives: int = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_PRIMITIVES_IN_FRAME)
+			var objects: int = RenderingServer.get_rendering_info(RenderingServer.RENDERING_INFO_TOTAL_OBJECTS_IN_FRAME)
+			var frame_ms: float = _last_delta * 1000.0
+			print("SCREENSHOT_SAVED path=%s size=%dx%d race_time=%.2f draw_calls=%d prims=%d objs=%d frame_ms=%.1f err=%d" % [
+				_screenshot_path, img.get_width(), img.get_height(), _race_time, draw_calls, primitives, objects, frame_ms, err
+			])
 		else:
 			push_error("ScreenshotHelper: Failed to capture viewport image.")
 		_active = false

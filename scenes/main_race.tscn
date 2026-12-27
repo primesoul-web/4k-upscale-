@@ -1,4 +1,4 @@
-[gd_scene load_steps=18 format=3]
+[gd_scene load_steps=19 format=3]
 
 [ext_resource type="Script" path="res://scripts/race_environment_controller.gd" id="1_envctrl"]
 [ext_resource type="Script" path="res://scripts/track_builder.gd" id="2_trackbuilder"]
@@ -12,6 +12,7 @@
 [ext_resource type="Script" path="res://scripts/race_manager.gd" id="10_racemgr"]
 [ext_resource type="Script" path="res://scripts/race_camera_rig.gd" id="11_camrig"]
 [ext_resource type="Script" path="res://scripts/race_hud.gd" id="12_hud"]
+[ext_resource type="Script" path="res://scripts/forest_builder.gd" id="13_forest"]
 
 [sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_cloudless"]
 sky_top_color = Color(0.2, 0.46, 0.84, 1)
@@ -100,6 +101,10 @@ barrier_material = ExtResource("7_barrier")
 [node name="TrackPath" type="Path3D" parent="TrackSystem"]
 curve = SubResource("Curve3D_track")
 
+[node name="ForestSystem" type="Node3D" parent="."]
+script = ExtResource("13_forest")
+track_builder_path = NodePath("../TrackSystem")
+
 [node name="RaceManager" type="Node3D" parent="."]
 script = ExtResource("10_racemgr")
 track_builder_path = NodePath("../TrackSystem")
@@ -129,7 +134,7 @@ env_ctrl_path = NodePath("..")
 [node name="Panel" type="PanelContainer" parent="HUD"]
 offset_left = 14.0
 offset_top = 14.0
-offset_right = 460.0
+offset_right = 560.0
 offset_bottom = 66.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
 
