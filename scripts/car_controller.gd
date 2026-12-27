@@ -51,6 +51,9 @@ var headlight_lens_r: MeshInstance3D
 var taillight_lens_l: MeshInstance3D
 var taillight_lens_r: MeshInstance3D
 
+const SPRAY_MIST_TEX: Texture2D = preload("res://assets/textures/spray_mist_soft.png")
+const DROPLET_TEX: Texture2D = preload("res://assets/textures/splash_droplet.png")
+
 var _front_spin_angle: float = 0.0
 var _rear_spin_angle: float = 0.0
 var _steer_angle_rad: float = 0.0
@@ -58,11 +61,16 @@ var _bound: bool = false
 var _paint_material: StandardMaterial3D
 var _is_metallic_livery: bool = true
 var _rain_wetness: float = 0.0
+var _particles_enabled: bool = true
+var _spray_emitters: Array[Dictionary] = []
+var _wake_emitter: GPUParticles3D
+var _droplet_emitters: Array[GPUParticles3D] = []
 
 
 func _ready() -> void:
 	_bind_model_nodes()
 	_apply_shared_pbr_materials()
+	_setup_particle_emitters()
 
 
 func _bind_model_nodes() -> void:
@@ -133,6 +141,257 @@ func _apply_shared_pbr_materials() -> void:
 			var replacement: Material = slot_map.get(src_mat.resource_name)
 			if replacement != null:
 				mi.set_surface_override_material(s, replacement)
+
+
+func _make_alpha_ramp(peak_alpha: float, peak_t: float, mid_t: float, mid_alpha: float) -> GradientTexture1D:
+	var grad := Gradient.new()
+	grad.set_color(0, Color(1.0, 1.0, 1.0, 0.0))
+	grad.add_point(peak_t, Color(1.0, 1.0, 1.0, peak_alpha))
+	grad.add_point(mid_t, Color(0.95, 0.97, 1.0, mid_alpha))
+	grad.set_color(grad.get_point_count() - 1, Color(0.90, 0.93, 0.98, 0.0))
+	var gtex := GradientTexture1D.new()
+	gtex.gradient = grad
+	return gtex
+
+
+func _make_scale_curve(start_s: float, mid_s: float, end_s: float) -> CurveTexture:
+	var curve := Curve.new()
+	curve.add_point(Vector2(0.0, start_s))
+	curve.add_point(Vector2(0.35, mid_s))
+	curve.add_point(Vector2(1.0, end_s))
+	var ctex := CurveTexture.new()
+	ctex.curve = curve
+	return ctex
+
+
+func _make_soft_spray_material(tint: Color, prox_dist: float, tex: Texture2D) -> StandardMaterial3D:
+	var mat := StandardMaterial3D.new()
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
+	mat.billboard_keep_scale = true
+	mat.proximity_fade_enabled = true
+	mat.proximity_fade_distance = prox_dist
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
+	mat.albedo_color = tint
+	mat.albedo_texture = tex
+	mat.vertex_color_use_as_albedo = true
+	mat.roughness = 0.92
+	mat.metallic_specular = 0.05
+	return mat
+
+
+func _setup_particle_emitters() -> void:
+	if not _spray_emitters.is_empty():
+		return
+
+	var rear_mat: StandardMaterial3D = _make_soft_spray_material(Color(0.68, 0.72, 0.77, 0.50), 0.78, SPRAY_MIST_TEX)
+	var front_mat: StandardMaterial3D = _make_soft_spray_material(Color(0.69, 0.73, 0.78, 0.42), 0.68, SPRAY_MIST_TEX)
+	var wake_mat: StandardMaterial3D = _make_soft_spray_material(Color(0.64, 0.69, 0.75, 0.36), 0.85, SPRAY_MIST_TEX)
+	var drop_mat: StandardMaterial3D = _make_soft_spray_material(Color(0.76, 0.81, 0.88, 0.48), 0.35, DROPLET_TEX)
+
+	var rear_quad := QuadMesh.new()
+	rear_quad.size = Vector2(1.55, 1.55)
+	rear_quad.material = rear_mat
+
+	var front_quad := QuadMesh.new()
+	front_quad.size = Vector2(0.95, 0.95)
+	front_quad.material = front_mat
+
+	var wake_quad := QuadMesh.new()
+	wake_quad.size = Vector2(1.95, 1.75)
+	wake_quad.material = wake_mat
+
+	var drop_quad := QuadMesh.new()
+	drop_quad.size = Vector2(0.24, 0.24)
+	drop_quad.material = drop_mat
+
+	var wheel_specs := [
+		{"anchor": wheel_spray_fl, "name": "SprayEmitter_FL", "is_rear": false, "side": -1.0},
+		{"anchor": wheel_spray_fr, "name": "SprayEmitter_FR", "is_rear": false, "side": 1.0},
+		{"anchor": wheel_spray_rl, "name": "SprayEmitter_RL", "is_rear": true, "side": -1.0},
+		{"anchor": wheel_spray_rr, "name": "SprayEmitter_RR", "is_rear": true, "side": 1.0},
+	]
+	for spec in wheel_specs:
+		var anchor: Marker3D = spec["anchor"]
+		if anchor == null:
+			continue
+		var is_rear: bool = spec["is_rear"]
+		var side: float = spec["side"]
+		var gp := GPUParticles3D.new()
+		gp.name = spec["name"]
+		gp.amount = 80 if is_rear else 38
+		gp.lifetime = 0.76 if is_rear else 0.48
+		gp.fixed_fps = 30
+		gp.local_coords = false
+		gp.emitting = false
+		gp.amount_ratio = 0.0
+		gp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		gp.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		gp.visibility_aabb = AABB(Vector3(-8.0, -2.0, -6.0), Vector3(16.0, 10.0, 42.0))
+
+		var ppm := ParticleProcessMaterial.new()
+		ppm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		ppm.emission_box_extents = Vector3(0.24, 0.14, 0.28) if is_rear else Vector3(0.18, 0.10, 0.22)
+		ppm.direction = Vector3(side * (0.14 if is_rear else 0.28), 0.34 if is_rear else 0.20, 1.0).normalized()
+		ppm.spread = 17.0 if is_rear else 14.0
+		ppm.initial_velocity_min = 2.0
+		ppm.initial_velocity_max = 4.5
+		ppm.gravity = Vector3(0.0, -2.2, 0.0)
+		ppm.damping_min = 0.8
+		ppm.damping_max = 1.6
+		ppm.angle_min = -180.0
+		ppm.angle_max = 180.0
+		ppm.scale_curve = _make_scale_curve(0.42, 1.15, 1.95) if is_rear else _make_scale_curve(0.32, 0.78, 1.25)
+		ppm.color_ramp = _make_alpha_ramp(0.88, 0.14, 0.56, 0.52) if is_rear else _make_alpha_ramp(0.75, 0.16, 0.55, 0.36)
+		ppm.turbulence_enabled = true
+		ppm.turbulence_noise_strength = 0.65 if is_rear else 0.40
+		ppm.turbulence_noise_scale = 2.4
+		gp.process_material = ppm
+		gp.draw_pass_1 = rear_quad if is_rear else front_quad
+		anchor.add_child(gp)
+		_spray_emitters.append({"node": gp, "ppm": ppm, "is_rear": is_rear})
+
+		# System D (Part 2): Rear tire arc droplets flung off tread at speed.
+		if is_rear:
+			var dp := GPUParticles3D.new()
+			dp.name = "WheelDroplets_%s" % ("RL" if side < 0.0 else "RR")
+			dp.amount = 42
+			dp.lifetime = 0.44
+			dp.fixed_fps = 30
+			dp.local_coords = false
+			dp.emitting = false
+			dp.amount_ratio = 0.0
+			dp.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			dp.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+			dp.visibility_aabb = AABB(Vector3(-6.0, -2.0, -4.0), Vector3(12.0, 8.0, 26.0))
+
+			var dppm := ParticleProcessMaterial.new()
+			dppm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+			dppm.emission_box_extents = Vector3(0.20, 0.08, 0.22)
+			dppm.direction = Vector3(side * 0.12, 0.68, 0.72).normalized()
+			dppm.spread = 22.0
+			dppm.initial_velocity_min = 3.0
+			dppm.initial_velocity_max = 6.2
+			dppm.gravity = Vector3(0.0, -11.0, 0.0)
+			dppm.angle_min = -180.0
+			dppm.angle_max = 180.0
+			dppm.scale_min = 0.45
+			dppm.scale_max = 0.95
+			dppm.color_ramp = _make_alpha_ramp(0.92, 0.10, 0.60, 0.60)
+			dp.process_material = dppm
+			dp.draw_pass_1 = drop_quad
+			anchor.add_child(dp)
+			_droplet_emitters.append(dp)
+
+	# System C: Rear wing vortex wake & hanging dirty-air mist.
+	if rear_wing_mist != null:
+		_wake_emitter = GPUParticles3D.new()
+		_wake_emitter.name = "WakeMistEmitter"
+		_wake_emitter.amount = 56
+		_wake_emitter.lifetime = 1.35
+		_wake_emitter.fixed_fps = 30
+		_wake_emitter.local_coords = false
+		_wake_emitter.emitting = false
+		_wake_emitter.amount_ratio = 0.0
+		_wake_emitter.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+		_wake_emitter.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
+		_wake_emitter.visibility_aabb = AABB(Vector3(-12.0, -3.0, -6.0), Vector3(24.0, 14.0, 56.0))
+
+		var wppm := ParticleProcessMaterial.new()
+		wppm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
+		wppm.emission_box_extents = Vector3(0.95, 0.28, 0.25)
+		wppm.direction = Vector3(0.0, 0.24, 1.0).normalized()
+		wppm.spread = 24.0
+		wppm.initial_velocity_min = 1.6
+		wppm.initial_velocity_max = 3.8
+		wppm.gravity = Vector3(0.0, 0.15, 0.0) # gentle diffuser upward lift
+		wppm.damping_min = 1.1
+		wppm.damping_max = 2.2
+		wppm.scale_curve = _make_scale_curve(0.65, 1.75, 2.85)
+		wppm.color_ramp = _make_alpha_ramp(0.76, 0.18, 0.55, 0.45)
+		wppm.turbulence_enabled = true
+		wppm.turbulence_noise_strength = 1.15
+		wppm.turbulence_noise_scale = 1.6
+		_wake_emitter.process_material = wppm
+		_wake_emitter.draw_pass_1 = wake_quad
+		rear_wing_mist.add_child(_wake_emitter)
+
+
+func set_particles_enabled(enabled: bool) -> void:
+	_particles_enabled = enabled
+	if not enabled:
+		reset_particles()
+
+
+func update_spray(forward_speed: float, wetness: float, cam_pos: Vector3) -> void:
+	if _spray_emitters.is_empty():
+		return
+	var eff_wet: float = clampf(wetness, 0.0, 1.0) if _particles_enabled else 0.0
+	var spd: float = absf(forward_speed)
+	var speed_t: float = clampf((spd - 2.0) / 22.0, 0.0, 1.0)
+	if eff_wet <= 0.01 or speed_t <= 0.001:
+		for entry in _spray_emitters:
+			var gp := entry["node"] as GPUParticles3D
+			gp.emitting = false
+			gp.amount_ratio = 0.0
+		for dp in _droplet_emitters:
+			dp.emitting = false
+			dp.amount_ratio = 0.0
+		if _wake_emitter != null:
+			_wake_emitter.emitting = false
+			_wake_emitter.amount_ratio = 0.0
+		return
+
+	var cam_dist: float = global_position.distance_to(cam_pos)
+	var dist_scale: float = clampf(1.22 - (cam_dist - 16.0) / 140.0, 0.35, 1.0)
+	var spray_ratio: float = clampf(pow(speed_t, 0.85) * eff_wet * dist_scale, 0.0, 1.0)
+	var wake_ratio: float = clampf(pow(speed_t, 0.90) * eff_wet * dist_scale, 0.0, 1.0)
+
+	for entry in _spray_emitters:
+		var gp := entry["node"] as GPUParticles3D
+		var ppm := entry["ppm"] as ParticleProcessMaterial
+		var is_rear: bool = entry["is_rear"]
+		gp.emitting = true
+		gp.amount_ratio = spray_ratio
+		var v_base: float = lerpf(1.4, 7.2 if is_rear else 4.5, speed_t)
+		ppm.initial_velocity_min = v_base * 0.58
+		ppm.initial_velocity_max = v_base * 1.15
+		ppm.scale_min = lerpf(0.60, 1.05 if is_rear else 0.85, speed_t)
+		ppm.scale_max = lerpf(0.90, 1.50 if is_rear else 1.20, speed_t)
+
+	for dp in _droplet_emitters:
+		dp.emitting = true
+		dp.amount_ratio = spray_ratio
+		var dppm := dp.process_material as ParticleProcessMaterial
+		if dppm != null:
+			var dv: float = lerpf(2.2, 7.4, speed_t)
+			dppm.initial_velocity_min = dv * 0.62
+			dppm.initial_velocity_max = dv * 1.15
+
+	if _wake_emitter != null:
+		_wake_emitter.emitting = true
+		_wake_emitter.amount_ratio = wake_ratio
+		var wppm := _wake_emitter.process_material as ParticleProcessMaterial
+		if wppm != null:
+			wppm.initial_velocity_min = lerpf(1.0, 3.2, speed_t)
+			wppm.initial_velocity_max = lerpf(2.2, 5.4, speed_t)
+
+
+func reset_particles() -> void:
+	for entry in _spray_emitters:
+		var gp := entry["node"] as GPUParticles3D
+		gp.restart()
+		gp.emitting = false
+		gp.amount_ratio = 0.0
+	for dp in _droplet_emitters:
+		dp.restart()
+		dp.emitting = false
+		dp.amount_ratio = 0.0
+	if _wake_emitter != null:
+		_wake_emitter.restart()
+		_wake_emitter.emitting = false
+		_wake_emitter.amount_ratio = 0.0
 
 
 func set_livery_color(color: Color, is_metallic: bool = true) -> void:
@@ -218,6 +477,7 @@ func reset_visuals() -> void:
 	_rear_spin_angle = 0.0
 	_steer_angle_rad = 0.0
 	update_wheels(0.0, 0.0, 0.0)
+	reset_particles()
 
 
 func get_wheel_spin_angle() -> float:

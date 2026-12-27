@@ -102,7 +102,13 @@ enum LightingPreset {
 		layer_clouds_and_sky = value
 		_apply_if_ready()
 
-@export var layer_particles_spray: bool = false:
+@export var layer_particles: bool = true:
+	set(value):
+		layer_particles = value
+		layer_particles_spray = value
+		_apply_if_ready()
+
+@export var layer_particles_spray: bool = true:
 	set(value):
 		layer_particles_spray = value
 		_apply_if_ready()
@@ -122,6 +128,7 @@ enum LightingPreset {
 @export var world_env_path: NodePath = NodePath("WorldEnv")
 @export var race_manager_path: NodePath = NodePath("RaceManager")
 @export var reflection_probes_path: NodePath = NodePath("ReflectionProbes")
+@export var rain_system_path: NodePath = NodePath("RainSystem")
 
 @export_group("Wet Materials")
 @export var asphalt_material: ShaderMaterial = preload("res://materials/asphalt_normal.tres")
@@ -152,6 +159,7 @@ var _sun_light: DirectionalLight3D
 var _world_env: WorldEnvironment
 var _race_manager: Node
 var _probes_root: Node
+var _rain_system: Node
 var _applying: bool = false
 
 
@@ -160,6 +168,7 @@ func _ready() -> void:
 	_world_env = get_node_or_null(world_env_path) as WorldEnvironment
 	_race_manager = get_node_or_null(race_manager_path)
 	_probes_root = get_node_or_null(reflection_probes_path)
+	_rain_system = get_node_or_null(rain_system_path)
 	# Allow CLI flag --rain=0|1 to override scene default deterministically at startup.
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--rain="):
@@ -204,6 +213,7 @@ func get_state() -> Dictionary:
 		"layer_shadows": layer_shadows,
 		"layer_gi": layer_gi,
 		"layer_clouds_and_sky": layer_clouds_and_sky,
+		"layer_particles": layer_particles,
 		"layer_particles_spray": layer_particles_spray,
 		"layer_car_lights": layer_car_lights,
 		"layer_post_processing": layer_post_processing,
@@ -223,9 +233,12 @@ func _sync_car_wetness() -> void:
 	if not (cars_var is Array):
 		return
 	var wet_val: float = 1.0 if weather_rain else 0.0
+	var particles_active: bool = weather_rain and layer_particles
 	for car in cars_var:
 		if car != null and car.has_method("set_rain_wetness"):
 			car.call("set_rain_wetness", wet_val)
+	if _race_manager.has_method("set_particles_context"):
+		_race_manager.call("set_particles_context", wet_val, particles_active)
 
 
 func refresh_reflection_probes() -> void:
@@ -250,6 +263,7 @@ func apply_environment_state() -> void:
 	var eff_speed: float = 0.022 if weather_rain else cloud_speed
 	var eff_darkness: float = 0.76 if weather_rain else storm_darkness
 	var wet: float = 1.0 if (weather_rain and layer_wet_asphalt) else 0.0
+	var particles_active: bool = weather_rain and layer_particles
 
 	if _sun_light != null:
 		_sun_light.shadow_enabled = layer_shadows
@@ -257,6 +271,9 @@ func apply_environment_state() -> void:
 		_sun_light.light_color = SUN_COLOR_RAIN if weather_rain else SUN_COLOR_DRY
 		_sun_light.light_energy = SUN_ENERGY_RAIN if weather_rain else SUN_ENERGY_DRY
 		_sun_light.shadow_blur = SUN_SHADOW_BLUR_RAIN if weather_rain else SUN_SHADOW_BLUR_DRY
+
+	if _rain_system != null and _rain_system.has_method("set_active"):
+		_rain_system.call("set_active", particles_active)
 
 	if _world_env != null and _world_env.environment != null:
 		var env: Environment = _world_env.environment

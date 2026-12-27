@@ -39,5 +39,10 @@ func _update_text() -> void:
 	var cam_str: String = "GRID" if (_camera_rig != null and _camera_rig.is_static_camera_active()) else "CHASE"
 	var wx_str: String = "DRY GI (23K TREES)"
 	if _env_ctrl != null and _env_ctrl.weather_rain:
-		wx_str = "RAIN SSR (23K TREES)" if _env_ctrl.layer_ssr else "RAIN (23K TREES)"
+		if _env_ctrl.layer_particles:
+			wx_str = "RAIN PARTICLES (23K TREES)"
+		elif _env_ctrl.layer_ssr:
+			wx_str = "RAIN SSR (23K TREES)"
+		else:
+			wx_str = "RAIN (23K TREES)"
 	status_label.text = "t=%.2fs | Seed %d | %s | Cam: %s | %s\n[R] Replay  [P] Player/AI  [C] Camera  [W] Weather  [H] HUD" % [t, seed_val, mode_str, cam_str, wx_str]

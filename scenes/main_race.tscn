@@ -14,6 +14,7 @@
 [ext_resource type="Script" path="res://scripts/race_hud.gd" id="12_hud"]
 [ext_resource type="Script" path="res://scripts/forest_builder.gd" id="13_forest"]
 [ext_resource type="Material" path="res://materials/volumetric_clouds_sky_mat.tres" id="14_skymat"]
+[ext_resource type="Script" path="res://scripts/rain_system.gd" id="15_rain"]
 
 [sub_resource type="Sky" id="Sky_clouds"]
 sky_material = ExtResource("14_skymat")
@@ -93,6 +94,8 @@ layer_reflections = true
 layer_ssr = true
 layer_shadows = true
 layer_gi = true
+layer_particles = true
+layer_particles_spray = true
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.469472, 0.359127, -0.806613, 0.000000, 0.913545, 0.406737, 0.882948, -0.190951, 0.428884, 0, 50, 0)
@@ -176,6 +179,10 @@ curve = SubResource("Curve3D_track")
 script = ExtResource("13_forest")
 track_builder_path = NodePath("../TrackSystem")
 
+[node name="RainSystem" type="Node3D" parent="."]
+script = ExtResource("15_rain")
+track_builder_path = NodePath("../TrackSystem")
+
 [node name="RaceManager" type="Node3D" parent="."]
 script = ExtResource("10_racemgr")
 track_builder_path = NodePath("../TrackSystem")
@@ -205,7 +212,7 @@ env_ctrl_path = NodePath("..")
 [node name="Panel" type="PanelContainer" parent="HUD"]
 offset_left = 14.0
 offset_top = 14.0
-offset_right = 640.0
+offset_right = 680.0
 offset_bottom = 66.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
 

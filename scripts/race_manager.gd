@@ -45,6 +45,8 @@ var race_time: float = 0.0
 var is_running: bool = true
 var _start_line_s: float = 0.0
 var _rng := RandomNumberGenerator.new()
+var _spray_wetness: float = 1.0
+var _particles_enabled: bool = true
 
 
 func _ready() -> void:
@@ -59,6 +61,18 @@ func _ready() -> void:
 	_spawn_cars()
 	reset_race()
 	is_running = auto_start_race
+
+
+func set_particles_context(wetness: float, enabled: bool) -> void:
+	_spray_wetness = clampf(wetness, 0.0, 1.0)
+	_particles_enabled = enabled
+	var vp := get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if vp != null else null
+	var cam_pos: Vector3 = cam.global_position if cam != null else Vector3(2.2, 3.8, 49.0)
+	for i in range(cars.size()):
+		cars[i].set_particles_enabled(enabled)
+		var spd: float = float(car_states[i]["speed"]) if i < car_states.size() else 0.0
+		cars[i].update_spray(spd, _spray_wetness if enabled else 0.0, cam_pos)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -284,6 +298,10 @@ func step_simulation(delta: float) -> void:
 		st["steer_angle"] = steer_angle
 
 		cars[i].update_wheels(speed, steer_angle, delta)
+		var vp := get_viewport()
+		var cam: Camera3D = vp.get_camera_3d() if vp != null else null
+		var cam_pos: Vector3 = cam.global_position if cam != null else Vector3(2.2, 3.8, 49.0)
+		cars[i].update_spray(speed, _spray_wetness if _particles_enabled else 0.0, cam_pos)
 		_apply_car_transform(i)
 
 
