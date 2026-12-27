@@ -56,6 +56,8 @@ var _rear_spin_angle: float = 0.0
 var _steer_angle_rad: float = 0.0
 var _bound: bool = false
 var _paint_material: StandardMaterial3D
+var _is_metallic_livery: bool = true
+var _rain_wetness: float = 0.0
 
 
 func _ready() -> void:
@@ -139,27 +141,13 @@ func set_livery_color(color: Color, is_metallic: bool = true) -> void:
 		return
 
 	_apply_shared_pbr_materials()
+	_is_metallic_livery = is_metallic
 
 	# Duplicate the PBR CarPaint resource so metallic/roughness/clearcoat/flake normals stay intact.
 	_paint_material = car_paint_material.duplicate() as StandardMaterial3D
 	_paint_material.resource_name = "CarPaint"
 	_paint_material.albedo_color = color
-	if is_metallic:
-		_paint_material.metallic = 0.88
-		_paint_material.roughness = 0.28
-		_paint_material.clearcoat_enabled = true
-		_paint_material.clearcoat = 1.0
-		_paint_material.clearcoat_roughness = 0.06
-		_paint_material.normal_enabled = true
-		_paint_material.normal_scale = 0.16
-	else:
-		# Solid gloss race livery (e.g., Ferrari Red, Modena Yellow, Championship White).
-		_paint_material.metallic = 0.0
-		_paint_material.roughness = 0.22
-		_paint_material.clearcoat_enabled = true
-		_paint_material.clearcoat = 1.0
-		_paint_material.clearcoat_roughness = 0.05
-		_paint_material.normal_enabled = false
+	_apply_paint_finish()
 
 	for child in model_root.get_children():
 		if not (child is MeshInstance3D) or child.mesh == null:
@@ -169,6 +157,32 @@ func set_livery_color(color: Color, is_metallic: bool = true) -> void:
 			var src_mat: Material = mi.mesh.surface_get_material(s)
 			if src_mat != null and src_mat.resource_name == "CarPaint":
 				mi.set_surface_override_material(s, _paint_material)
+
+
+func _apply_paint_finish() -> void:
+	if _paint_material == null:
+		return
+	if _is_metallic_livery:
+		_paint_material.metallic = 0.88
+		_paint_material.roughness = lerpf(0.28, 0.22, _rain_wetness)
+		_paint_material.clearcoat_enabled = true
+		_paint_material.clearcoat = 1.0
+		_paint_material.clearcoat_roughness = lerpf(0.06, 0.03, _rain_wetness)
+		_paint_material.normal_enabled = true
+		_paint_material.normal_scale = 0.16
+	else:
+		# Solid gloss race livery (e.g., Ferrari Red, Modena Yellow, Championship White).
+		_paint_material.metallic = 0.0
+		_paint_material.roughness = lerpf(0.22, 0.16, _rain_wetness)
+		_paint_material.clearcoat_enabled = true
+		_paint_material.clearcoat = 1.0
+		_paint_material.clearcoat_roughness = lerpf(0.05, 0.025, _rain_wetness)
+		_paint_material.normal_enabled = false
+
+
+func set_rain_wetness(wetness: float) -> void:
+	_rain_wetness = clampf(wetness, 0.0, 1.0)
+	_apply_paint_finish()
 
 
 func update_wheels(forward_speed: float, steer_angle_rad: float, delta: float) -> void:
