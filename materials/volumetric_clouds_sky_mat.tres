@@ -1,0 +1,17 @@
+[gd_resource type="ShaderMaterial" load_steps=2 format=3]
+
+[ext_resource type="Shader" path="res://shaders/volumetric_clouds_sky.gdshader" id="1_shader"]
+
+[resource]
+resource_name = "VolumetricCloudsSky"
+shader = ExtResource("1_shader")
+shader_parameter/cloud_coverage = 0.48
+shader_parameter/cloud_density = 0.85
+shader_parameter/cloud_speed = 0.014
+shader_parameter/storm_darkness = 0.0
+shader_parameter/sky_top_dry = Color(0.14, 0.38, 0.78, 1)
+shader_parameter/sky_horizon_dry = Color(0.58, 0.75, 0.94, 1)
+shader_parameter/sky_top_storm = Color(0.11, 0.14, 0.19, 1)
+shader_parameter/sky_horizon_storm = Color(0.26, 0.3, 0.35, 1)
+shader_parameter/ground_top_color = Color(0.28, 0.36, 0.25, 1)
+shader_parameter/ground_bottom_color = Color(0.1, 0.16, 0.09, 1)

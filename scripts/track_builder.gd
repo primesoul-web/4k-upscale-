@@ -12,9 +12,9 @@ signal track_built(track_length: float)
 @export var curb_width: float = 1.2
 @export var curb_height: float = 0.05
 @export var curb_stripe_length: float = 2.5
-@export var shoulder_width: float = 1.0
+@export var shoulder_width: float = 1.9
 @export var barrier_thickness: float = 0.6
-@export var barrier_height: float = 1.15
+@export var barrier_height: float = 0.90
 @export var sample_step: float = 2.0
 @export var embankment_bottom_y: float = -0.35
 

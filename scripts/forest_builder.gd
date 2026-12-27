@@ -11,8 +11,8 @@ signal forest_built(total_instances: int, chunk_nodes: int)
 @export var target_tree_count: int = 23000
 @export var forest_seed: int = 23042
 @export var chunk_grid_dim: int = 8
-@export var min_tall_clearance: float = 15.2      # barrier outer @ 8.8 m + 6.4 m buffer
-@export var min_understory_clearance: float = 14.0 # barrier outer @ 8.8 m + 5.2 m buffer
+@export var min_tall_clearance: float = 18.5      # barrier outer @ 9.7 m + 8.8 m buffer
+@export var min_understory_clearance: float = 14.2 # barrier outer @ 9.7 m + 4.5 m buffer
 @export var hero_lod_distance: float = 220.0
 @export var impostor_max_distance: float = 2400.0
 
@@ -120,16 +120,16 @@ func build_forest() -> void:
 		var lat_dist: float
 		var variant_idx: int
 		if is_front_edge:
-			lat_dist = _rng.randf_range(min_understory_clearance, 23.0)
+			lat_dist = _rng.randf_range(min_understory_clearance, 22.0)
 			var vr: float = _rng.randf()
-			if vr < 0.58:
-				variant_idx = 3 # understory sealing eye-level barrier gaps
-			elif vr < 0.80:
+			if vr < 0.72:
+				variant_idx = 3 # smaller shrubs/undergrowth near fence line
+			elif vr < 0.90:
 				variant_idx = 1 # spruce_mid
 			else:
 				variant_idx = 2 # broadleaf
 		else:
-			lat_dist = _rng.randf_range(19.5, 56.0)
+			lat_dist = _rng.randf_range(21.0, 58.0)
 			var vr2: float = _rng.randf()
 			if vr2 < 0.40:
 				variant_idx = 0 # pine_tall

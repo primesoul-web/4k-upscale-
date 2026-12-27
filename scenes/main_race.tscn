@@ -13,28 +13,19 @@
 [ext_resource type="Script" path="res://scripts/race_camera_rig.gd" id="11_camrig"]
 [ext_resource type="Script" path="res://scripts/race_hud.gd" id="12_hud"]
 [ext_resource type="Script" path="res://scripts/forest_builder.gd" id="13_forest"]
+[ext_resource type="Material" path="res://materials/volumetric_clouds_sky_mat.tres" id="14_skymat"]
 
-[sub_resource type="ProceduralSkyMaterial" id="ProceduralSkyMaterial_cloudless"]
-sky_top_color = Color(0.2, 0.46, 0.84, 1)
-sky_horizon_color = Color(0.56, 0.74, 0.93, 1)
-sky_curve = 0.14
-sky_energy_multiplier = 1.0
-ground_bottom_color = Color(0.14, 0.22, 0.12, 1)
-ground_horizon_color = Color(0.38, 0.48, 0.36, 1)
-ground_curve = 0.08
-sun_angle_max = 18.0
-sun_curve = 0.08
-
-[sub_resource type="Sky" id="Sky_cloudless"]
-sky_material = SubResource("ProceduralSkyMaterial_cloudless")
-radiance_size = 3
+[sub_resource type="Sky" id="Sky_clouds"]
+sky_material = ExtResource("14_skymat")
+process_mode = 2
+radiance_size = 2
 
 [sub_resource type="Environment" id="Environment_baseline"]
 background_mode = 2
-sky = SubResource("Sky_cloudless")
+sky = SubResource("Sky_clouds")
 ambient_light_source = 3
 ambient_light_sky_contribution = 0.85
-ambient_light_energy = 0.46
+ambient_light_energy = 0.52
 reflected_light_source = 2
 tonemap_mode = 2
 sdfgi_enabled = false
@@ -42,7 +33,12 @@ ssao_enabled = false
 ssil_enabled = false
 ssr_enabled = false
 glow_enabled = false
-fog_enabled = false
+fog_enabled = true
+fog_light_color = Color(0.6, 0.74, 0.9, 1)
+fog_sun_scatter = 0.3
+fog_density = 0.0014
+fog_aerial_perspective = 0.55
+fog_sky_affect = 0.0
 volumetric_fog_enabled = false
 adjustment_enabled = false
 
@@ -55,7 +51,7 @@ size = Vector2(2200, 2200)
 [sub_resource type="Curve3D" id="Curve3D_track"]
 bake_interval = 0.5
 _data = {
-"points": PackedVector3Array(0.0000, 0.0000, 42.0000, 0.0000, 0.0000, -45.0000, 0.0000, 0.1800, 140.0000, 0.0000, 0.0000, 45.0000, 0.0000, 0.0000, -65.0000, 0.0000, 0.1800, 0.0000, 0.0000, 0.0000, 65.0000, 0.0000, 0.0000, -60.0000, 0.0000, 0.2500, -220.0000, -36.6667, -0.8917, 29.1667, 36.6667, 0.8917, -29.1667, 70.0000, 2.4000, -355.0000, -49.1667, -1.0667, -5.8333, 49.1667, 1.0667, 5.8333, 220.0000, 5.6000, -395.0000, -29.1667, -0.6667, -36.6667, 29.1667, 0.6667, 36.6667, 365.0000, 8.8000, -320.0000, 11.6667, 0.1000, -41.6667, -11.6667, -0.1000, 41.6667, 395.0000, 9.6000, -175.0000, 2.5000, 0.7000, -41.6667, -2.5000, -0.7000, 41.6667, 295.0000, 8.2000, -70.0000, -15.8333, 0.9000, -52.5000, 15.8333, -0.9000, 52.5000, 380.0000, 5.4000, 75.0000, 14.1667, 0.7167, -46.6667, -14.1667, -0.7167, 46.6667, 390.0000, 2.8000, 245.0000, 40.8333, 0.4083, -15.0000, -40.8333, -0.4083, 15.0000, 295.0000, 1.1000, 355.0000, 43.3333, 0.1500, 15.0000, -43.3333, -0.1500, -15.0000, 145.0000, 0.3500, 335.0000, 24.1667, 0.0283, 32.5000, -24.1667, -0.0283, -32.5000, 35.0000, 0.2000, 265.0000, 0.0000, 0.0000, 42.0000, 0.0000, 0.0000, -45.0000, 0.0000, 0.1800, 140.0000),
+"points": PackedVector3Array(0.0000, 0.0000, 42.0000, 0.0000, 0.0000, -45.0000, 0.0000, 0.1800, 140.0000, 0.0000, 0.0000, 45.0000, 0.0000, 0.0000, -65.0000, 0.0000, 0.1800, 0.0000, 0.0000, 0.0000, 65.0000, 0.0000, 0.0000, -60.0000, 0.0000, 0.2500, -220.0000, -36.6667, -0.8917, 29.1667, 36.6667, 0.8917, -29.1667, 70.0000, 2.4000, -355.0000, -49.1667, -1.0667, -5.8333, 49.1667, 1.0667, 5.8333, 220.0000, 5.6000, -395.000, -29.1667, -0.6667, -36.6667, 29.1667, 0.6667, 36.6667, 365.0000, 8.8000, -320.0000, 11.6667, 0.1000, -41.6667, -11.6667, -0.1000, 41.6667, 395.0000, 9.6000, -175.000, 2.5000, 0.7000, -41.6667, -2.5000, -0.7000, 41.6667, 295.0000, 8.2000, -70.0000, -15.8333, 0.9000, -52.5000, 15.8333, -0.9000, 52.5000, 380.0000, 5.4000, 75.0000, 14.1667, 0.7167, -46.6667, -14.1667, -0.7167, 46.6667, 390.0000, 2.8000, 245.0000, 40.8333, 0.4083, -15.0000, -40.8333, -0.4083, 15.0000, 295.0000, 1.1000, 355.0000, 43.3333, 0.1500, 15.0000, -43.3333, -0.1500, -15.0000, 145.0000, 0.3500, 335.0000, 24.1667, 0.0283, 32.5000, -24.1667, -0.0283, -32.5000, 35.0000, 0.2000, 265.0000, 0.0000, 0.0000, 42.0000, 0.0000, 0.0000, -45.0000, 0.0000, 0.1800, 140.0000),
 "tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 }
 point_count = 14
@@ -71,8 +67,9 @@ corner_radius_bottom_left = 4
 script = ExtResource("1_envctrl")
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
-transform = Transform3D(0.819152, 0.383798, -0.426250, 0.000000, 0.743145, 0.669131, 0.573576, -0.548120, 0.608749, 0, 50, 0)
-light_energy = 1.55
+transform = Transform3D(0.469472, 0.359127, -0.806613, 0.000000, 0.913545, 0.406737, 0.882948, -0.190951, 0.428884, 0, 50, 0)
+light_color = Color(1, 0.96, 0.9, 1)
+light_energy = 1.25
 shadow_enabled = false
 
 [node name="WorldEnv" type="WorldEnvironment" parent="."]

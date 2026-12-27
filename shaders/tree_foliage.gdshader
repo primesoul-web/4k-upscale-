@@ -1,19 +1,19 @@
 shader_type spatial;
 render_mode blend_mix, depth_draw_opaque, cull_disabled, diffuse_burley, specular_schlick_ggx;
 
-// Instanced forest canopy shader with per-instance COLOR.rgb tint, height-weighted
-// wind sway keyed by per-instance world origin (MODEL_MATRIX[3].xyz), and soft backlight.
+// Alpha-scissor instanced foliage card shader with per-instance COLOR.rgb tint,
+// height-weighted wind sway keyed by MODEL_MATRIX[3].xyz, and soft backlight.
 
-uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
-uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D albedo_tex : source_color, filter_linear_mipmap_anisotropic, repeat_disable;
+uniform sampler2D normal_tex : hint_normal, filter_linear_mipmap_anisotropic, repeat_disable;
 
-uniform float roughness_amount : hint_range(0.0, 1.0) = 0.83;
-uniform float specular_amount : hint_range(0.0, 1.0) = 0.18;
-uniform float backlight_strength : hint_range(0.0, 1.0) = 0.15;
-uniform float normal_strength : hint_range(0.0, 2.0) = 0.55;
-uniform float uv_scale = 2.5;
+uniform float alpha_scissor : hint_range(0.0, 1.0) = 0.44;
+uniform float roughness_amount : hint_range(0.0, 1.0) = 0.82;
+uniform float specular_amount : hint_range(0.0, 1.0) = 0.16;
+uniform float backlight_strength : hint_range(0.0, 1.0) = 0.18;
+uniform float normal_strength : hint_range(0.0, 2.0) = 0.65;
 uniform float wind_speed = 1.15;
-uniform float wind_strength = 0.18;
+uniform float wind_strength = 0.16;
 
 
 void vertex() {
@@ -30,14 +30,14 @@ void vertex() {
 
 
 void fragment() {
-	vec2 uv_tiled = UV * uv_scale;
-	vec3 base_albedo = texture(albedo_tex, uv_tiled).rgb;
-
-	ALBEDO = base_albedo * COLOR.rgb;
+	vec4 tex = texture(albedo_tex, UV);
+	ALBEDO = tex.rgb * COLOR.rgb;
+	ALPHA = tex.a;
+	ALPHA_SCISSOR_THRESHOLD = alpha_scissor;
 	METALLIC = 0.0;
 	SPECULAR = specular_amount;
 	ROUGHNESS = roughness_amount;
 	BACKLIGHT = ALBEDO * backlight_strength;
-	NORMAL_MAP = texture(normal_tex, uv_tiled).rgb;
+	NORMAL_MAP = texture(normal_tex, UV).rgb;
 	NORMAL_MAP_DEPTH = normal_strength;
 }
