@@ -1,0 +1,22 @@
+[gd_resource type="ShaderMaterial" load_steps=6 format=3]
+
+[ext_resource type="Shader" path="res://shaders/track_asphalt.gdshader" id="1_shader"]
+[ext_resource type="Texture2D" path="res://assets/textures/asphalt_albedo.png" id="2_albedo"]
+[ext_resource type="Texture2D" path="res://assets/textures/asphalt_roughness.png" id="3_rough"]
+[ext_resource type="Texture2D" path="res://assets/textures/asphalt_fine_normal.png" id="4_fine_n"]
+[ext_resource type="Texture2D" path="res://assets/textures/asphalt_macro_normal.png" id="5_macro_n"]
+
+[resource]
+resource_name = "AsphaltNormal"
+shader = ExtResource("1_shader")
+shader_parameter/albedo_tex = ExtResource("2_albedo")
+shader_parameter/roughness_tex = ExtResource("3_rough")
+shader_parameter/fine_normal_tex = ExtResource("4_fine_n")
+shader_parameter/macro_normal_tex = ExtResource("5_macro_n")
+shader_parameter/fine_normal_strength = 0.85
+shader_parameter/macro_normal_strength = 0.65
+shader_parameter/fine_uv_scale = 12.0
+shader_parameter/macro_uv_scale = 1.0
+shader_parameter/normal_fade_start = 6.0
+shader_parameter/normal_fade_end = 55.0
+shader_parameter/specular_amount = 0.35

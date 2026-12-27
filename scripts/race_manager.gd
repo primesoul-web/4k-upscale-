@@ -99,7 +99,8 @@ func _spawn_cars() -> void:
 		var car := car_scene.instantiate() as CarController
 		car.name = "Car_%02d" % i
 		add_child(car)
-		car.set_livery_color(LIVERY_COLORS[i % LIVERY_COLORS.size()])
+		var is_solid_gloss: bool = i in [0, 2, 5] # Red, Yellow, White as solid gloss clearcoat
+		car.set_livery_color(LIVERY_COLORS[i % LIVERY_COLORS.size()], not is_solid_gloss)
 		cars.append(car)
 
 

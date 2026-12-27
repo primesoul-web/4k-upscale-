@@ -130,7 +130,7 @@ static func create_default_circuit_curve() -> Curve3D:
 
 func _load_fallback_materials() -> void:
 	if asphalt_material == null:
-		asphalt_material = load("res://materials/asphalt_pbr.tres")
+		asphalt_material = load("res://materials/asphalt_normal.tres")
 	if curb_red_material == null:
 		curb_red_material = load("res://materials/curb_red_pbr.tres")
 	if curb_white_material == null:
@@ -379,6 +379,7 @@ func _build_road_mesh_and_collision() -> void:
 			avg_up
 		)
 
+	st.generate_tangents()
 	var mesh: ArrayMesh = st.commit()
 	_create_mesh_instance("RoadMesh", mesh, asphalt_material, true, "RoadStaticBody")
 
@@ -409,6 +410,7 @@ func _build_start_finish_strip() -> void:
 		Vector2(0, 0), Vector2(0, 1), Vector2(1, 1), Vector2(1, 0),
 		avg_up
 	)
+	st.generate_tangents()
 	_create_mesh_instance("StartFinishLine", st.commit(), curb_white_material, false)
 
 
@@ -482,6 +484,8 @@ func _build_curb_meshes_and_collision() -> void:
 						lip_n
 					)
 
+	st_red.generate_tangents()
+	st_white.generate_tangents()
 	_create_mesh_instance("CurbsRedMesh", st_red.commit(), curb_red_material, false)
 	_create_mesh_instance("CurbsWhiteMesh", st_white.commit(), curb_white_material, false)
 
@@ -539,6 +543,7 @@ func _build_shoulder_and_embankment() -> void:
 				out_n
 			)
 
+	st.generate_tangents()
 	_create_mesh_instance("ShoulderAndEmbankmentMesh", st.commit(), shoulder_material, true, "ShoulderStaticBody")
 
 
@@ -598,4 +603,5 @@ func _build_barrier_meshes_and_collision() -> void:
 				out_n
 			)
 
+	st.generate_tangents()
 	_create_mesh_instance("BarriersMesh", st.commit(), barrier_material, true, "BarriersStaticBody")

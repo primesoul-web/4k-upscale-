@@ -2,7 +2,7 @@
 
 [ext_resource type="Script" path="res://scripts/race_environment_controller.gd" id="1_envctrl"]
 [ext_resource type="Script" path="res://scripts/track_builder.gd" id="2_trackbuilder"]
-[ext_resource type="Material" path="res://materials/asphalt_pbr.tres" id="3_asphalt"]
+[ext_resource type="Material" path="res://materials/asphalt_normal.tres" id="3_asphalt"]
 [ext_resource type="Material" path="res://materials/curb_red_pbr.tres" id="4_curb_red"]
 [ext_resource type="Material" path="res://materials/curb_white_pbr.tres" id="5_curb_white"]
 [ext_resource type="Material" path="res://materials/shoulder_pbr.tres" id="6_shoulder"]

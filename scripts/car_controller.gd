@@ -132,17 +132,33 @@ func _apply_shared_pbr_materials() -> void:
 				mi.set_surface_override_material(s, replacement)
 
 
-func set_livery_color(color: Color) -> void:
+func set_livery_color(color: Color, is_metallic: bool = true) -> void:
 	_bind_model_nodes()
 	if model_root == null:
 		return
 
 	_apply_shared_pbr_materials()
 
-	# Duplicate the PBR CarPaint resource and only swap albedo_color so metallic/roughness/clearcoat stay intact.
+	# Duplicate the PBR CarPaint resource so metallic/roughness/clearcoat/flake normals stay intact.
 	_paint_material = car_paint_material.duplicate() as StandardMaterial3D
 	_paint_material.resource_name = "CarPaint"
 	_paint_material.albedo_color = color
+	if is_metallic:
+		_paint_material.metallic = 0.88
+		_paint_material.roughness = 0.28
+		_paint_material.clearcoat_enabled = true
+		_paint_material.clearcoat = 1.0
+		_paint_material.clearcoat_roughness = 0.06
+		_paint_material.normal_enabled = true
+		_paint_material.normal_scale = 0.16
+	else:
+		# Solid gloss race livery (e.g., Ferrari Red, Modena Yellow, Championship White).
+		_paint_material.metallic = 0.0
+		_paint_material.roughness = 0.22
+		_paint_material.clearcoat_enabled = true
+		_paint_material.clearcoat = 1.0
+		_paint_material.clearcoat_roughness = 0.05
+		_paint_material.normal_enabled = false
 
 	for child in model_root.get_children():
 		if not (child is MeshInstance3D) or child.mesh == null:
