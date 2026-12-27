@@ -1,0 +1,133 @@
+[gd_scene load_steps=16 format=3]
+
+[ext_resource type="Script" path="res://scripts/race_environment_controller.gd" id="1_envctrl"]
+[ext_resource type="Script" path="res://scripts/track_builder.gd" id="2_trackbuilder"]
+[ext_resource type="Material" path="res://materials/asphalt_flat.tres" id="3_asphalt"]
+[ext_resource type="Material" path="res://materials/curb_red_flat.tres" id="4_curb_red"]
+[ext_resource type="Material" path="res://materials/curb_white_flat.tres" id="5_curb_white"]
+[ext_resource type="Material" path="res://materials/shoulder_flat.tres" id="6_shoulder"]
+[ext_resource type="Material" path="res://materials/barrier_flat.tres" id="7_barrier"]
+[ext_resource type="Material" path="res://materials/terrain_flat.tres" id="8_terrain"]
+[ext_resource type="Script" path="res://scripts/screenshot_helper.gd" id="9_shot"]
+[ext_resource type="Script" path="res://scripts/race_manager.gd" id="10_racemgr"]
+[ext_resource type="Script" path="res://scripts/race_camera_rig.gd" id="11_camrig"]
+[ext_resource type="Script" path="res://scripts/race_hud.gd" id="12_hud"]
+
+[sub_resource type="Environment" id="Environment_baseline"]
+background_mode = 1
+background_color = Color(0.45, 0.65, 0.9, 1)
+ambient_light_source = 2
+ambient_light_color = Color(0.75, 0.8, 0.88, 1)
+ambient_light_energy = 0.55
+tonemap_mode = 0
+sdfgi_enabled = false
+ssao_enabled = false
+ssil_enabled = false
+ssr_enabled = false
+glow_enabled = false
+fog_enabled = false
+volumetric_fog_enabled = false
+adjustment_enabled = false
+
+[sub_resource type="PlaneMesh" id="PlaneMesh_ground"]
+material = ExtResource("8_terrain")
+size = Vector2(2200, 2200)
+
+[sub_resource type="WorldBoundaryShape3D" id="WorldBoundaryShape3D_ground"]
+
+[sub_resource type="Curve3D" id="Curve3D_track"]
+bake_interval = 0.5
+_data = {
+"points": PackedVector3Array(0.0000, 0.0000, 42.0000, 0.0000, 0.0000, -45.0000, 0.0000, 0.1800, 140.0000, 0.0000, 0.0000, 45.0000, 0.0000, 0.0000, -65.0000, 0.0000, 0.1800, 0.0000, 0.0000, 0.0000, 65.0000, 0.0000, 0.0000, -60.0000, 0.0000, 0.2500, -220.0000, -36.6667, -0.8917, 29.1667, 36.6667, 0.8917, -29.1667, 70.0000, 2.4000, -355.0000, -49.1667, -1.0667, -5.8333, 49.1667, 1.0667, 5.8333, 220.0000, 5.6000, -395.0000, -29.1667, -0.6667, -36.6667, 29.1667, 0.6667, 36.6667, 365.0000, 8.8000, -320.0000, 11.6667, 0.1000, -41.6667, -11.6667, -0.1000, 41.6667, 395.0000, 9.6000, -175.0000, 2.5000, 0.7000, -41.6667, -2.5000, -0.7000, 41.6667, 295.0000, 8.2000, -70.0000, -15.8333, 0.9000, -52.5000, 15.8333, -0.9000, 52.5000, 380.0000, 5.4000, 75.0000, 14.1667, 0.7167, -46.6667, -14.1667, -0.7167, 46.6667, 390.0000, 2.8000, 245.0000, 40.8333, 0.4083, -15.0000, -40.8333, -0.4083, 15.0000, 295.0000, 1.1000, 355.0000, 43.3333, 0.1500, 15.0000, -43.3333, -0.1500, -15.0000, 145.0000, 0.3500, 335.000, 24.1667, 0.0283, 32.5000, -24.1667, -0.0283, -32.5000, 35.0000, 0.2000, 265.0000, 0.0000, 0.0000, 42.0000, 0.0000, 0.0000, -45.0000, 0.0000, 0.1800, 140.0000),
+"tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
+}
+point_count = 14
+
+[sub_resource type="StyleBoxFlat" id="StyleBoxFlat_hud"]
+bg_color = Color(0.08, 0.1, 0.13, 0.62)
+corner_radius_top_left = 4
+corner_radius_top_right = 4
+corner_radius_bottom_right = 4
+corner_radius_bottom_left = 4
+
+[node name="MainRace" type="Node3D"]
+script = ExtResource("1_envctrl")
+
+[node name="SunLight" type="DirectionalLight3D" parent="."]
+transform = Transform3D(0.819152, 0.383798, -0.426250, 0.000000, 0.743145, 0.669131, 0.573576, -0.548120, 0.608749, 0, 50, 0)
+light_energy = 1.0
+shadow_enabled = false
+
+[node name="WorldEnv" type="WorldEnvironment" parent="."]
+environment = SubResource("Environment_baseline")
+
+[node name="GroundTerrain" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 200, 0, -18)
+
+[node name="TerrainMesh" type="MeshInstance3D" parent="GroundTerrain"]
+mesh = SubResource("PlaneMesh_ground")
+
+[node name="TerrainStaticBody" type="StaticBody3D" parent="GroundTerrain"]
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="GroundTerrain/TerrainStaticBody"]
+shape = SubResource("WorldBoundaryShape3D_ground")
+
+[node name="TrackSystem" type="Node3D" parent="." node_paths=PackedStringArray("path_node")]
+script = ExtResource("2_trackbuilder")
+path_node = NodePath("TrackPath")
+asphalt_material = ExtResource("3_asphalt")
+curb_red_material = ExtResource("4_curb_red")
+curb_white_material = ExtResource("5_curb_white")
+shoulder_material = ExtResource("6_shoulder")
+barrier_material = ExtResource("7_barrier")
+
+[node name="TrackPath" type="Path3D" parent="TrackSystem"]
+curve = SubResource("Curve3D_track")
+
+[node name="RaceManager" type="Node3D" parent="."]
+script = ExtResource("10_racemgr")
+track_builder_path = NodePath("../TrackSystem")
+
+[node name="ChaseCameraRig" type="Node3D" parent="."]
+script = ExtResource("11_camrig")
+race_manager_path = NodePath("../RaceManager")
+track_builder_path = NodePath("../TrackSystem")
+reference_camera_path = NodePath("../ReferenceCamera")
+
+[node name="ChaseCamera" type="Camera3D" parent="ChaseCameraRig"]
+current = true
+fov = 58.0
+far = 4000.0
+
+[node name="ReferenceCamera" type="Camera3D" parent="."]
+transform = Transform3D(0.999212, -0.00267486, 0.039604, 0, 0.997727, 0.0673851, -0.0396942, -0.067332, 0.996941, 2.2, 3.8, 49)
+fov = 58.0
+far = 4000.0
+
+[node name="HUD" type="CanvasLayer" parent="."]
+script = ExtResource("12_hud")
+race_manager_path = NodePath("../RaceManager")
+camera_rig_path = NodePath("../ChaseCameraRig")
+env_ctrl_path = NodePath("..")
+
+[node name="Panel" type="PanelContainer" parent="HUD"]
+offset_left = 14.0
+offset_top = 14.0
+offset_right = 460.0
+offset_bottom = 66.0
+theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
+
+[node name="Margin" type="MarginContainer" parent="HUD/Panel"]
+layout_mode = 2
+theme_override_constants/margin_left = 10
+theme_override_constants/margin_top = 6
+theme_override_constants/margin_right = 10
+theme_override_constants/margin_bottom = 6
+
+[node name="StatusLabel" type="Label" parent="HUD/Panel/Margin"]
+layout_mode = 2
+theme_override_font_sizes/font_size = 13
+text = "Initializing..."
+
+[node name="ScreenshotHelper" type="Node" parent="."]
+script = ExtResource("9_shot")

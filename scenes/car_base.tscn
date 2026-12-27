@@ -1,0 +1,94 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="Script" path="res://scripts/car_controller.gd" id="1_carctrl"]
+[ext_resource type="Material" path="res://materials/wheel_flat.tres" id="2_wheelmat"]
+
+[sub_resource type="StandardMaterial3D" id="StandardMaterial3D_chassis_default"]
+albedo_color = Color(0.84, 0.16, 0.16, 1)
+metallic_specular = 0.0
+roughness = 1.0
+
+[sub_resource type="BoxMesh" id="BoxMesh_chassis"]
+size = Vector3(1.8, 0.96, 4.6)
+
+[sub_resource type="CylinderMesh" id="CylinderMesh_wheel"]
+top_radius = 0.35
+bottom_radius = 0.35
+height = 0.32
+radial_segments = 16
+rings = 1
+
+[node name="CarRoot" type="Node3D"]
+script = ExtResource("1_carctrl")
+
+[node name="Chassis" type="MeshInstance3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.66, 0)
+material_override = SubResource("StandardMaterial3D_chassis_default")
+mesh = SubResource("BoxMesh_chassis")
+
+[node name="Wheel_FL" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.96, 0.35, -1.42)
+
+[node name="WheelSpin_FL" type="Node3D" parent="Wheel_FL"]
+
+[node name="WheelMesh_FL" type="MeshInstance3D" parent="Wheel_FL/WheelSpin_FL"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+material_override = ExtResource("2_wheelmat")
+mesh = SubResource("CylinderMesh_wheel")
+
+[node name="Wheel_FR" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.96, 0.35, -1.42)
+
+[node name="WheelSpin_FR" type="Node3D" parent="Wheel_FR"]
+
+[node name="WheelMesh_FR" type="MeshInstance3D" parent="Wheel_FR/WheelSpin_FR"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+material_override = ExtResource("2_wheelmat")
+mesh = SubResource("CylinderMesh_wheel")
+
+[node name="Wheel_RL" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.96, 0.35, 1.42)
+
+[node name="WheelSpin_RL" type="Node3D" parent="Wheel_RL"]
+
+[node name="WheelMesh_RL" type="MeshInstance3D" parent="Wheel_RL/WheelSpin_RL"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+material_override = ExtResource("2_wheelmat")
+mesh = SubResource("CylinderMesh_wheel")
+
+[node name="Wheel_RR" type="Node3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.96, 0.35, 1.42)
+
+[node name="WheelSpin_RR" type="Node3D" parent="Wheel_RR"]
+
+[node name="WheelMesh_RR" type="MeshInstance3D" parent="Wheel_RR/WheelSpin_RR"]
+transform = Transform3D(0, -1, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0)
+material_override = ExtResource("2_wheelmat")
+mesh = SubResource("CylinderMesh_wheel")
+
+[node name="WheelSpray_FL" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.96, 0.08, -1.05)
+
+[node name="WheelSpray_FR" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.96, 0.08, -1.05)
+
+[node name="WheelSpray_RL" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.96, 0.08, 1.78)
+
+[node name="WheelSpray_RR" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.96, 0.08, 1.78)
+
+[node name="Headlight_L" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.62, 0.62, -2.31)
+
+[node name="Headlight_R" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.62, 0.62, -2.31)
+
+[node name="Taillight_L" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -0.62, 0.68, 2.31)
+
+[node name="Taillight_R" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.62, 0.68, 2.31)
+
+[node name="RearWingMist" type="Marker3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.06, 2.31)

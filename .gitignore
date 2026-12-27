@@ -1,0 +1,9 @@
+# Godot 4 cache and local editor artifacts
+.godot/
+.import/
+*.import
+*.translation
+*.tmp
+export.cfg
+android/
+.DS_Store

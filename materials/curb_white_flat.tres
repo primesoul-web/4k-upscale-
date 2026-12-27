@@ -1,0 +1,7 @@
+[gd_resource type="StandardMaterial3D" format=3]
+
+[resource]
+resource_name = "CurbWhiteFlat"
+albedo_color = Color(0.9, 0.9, 0.88, 1)
+metallic_specular = 0.0
+roughness = 1.0
