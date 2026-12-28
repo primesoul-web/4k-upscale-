@@ -5,7 +5,7 @@ extends Node3D
 
 @export var track_builder_path: NodePath = NodePath("../TrackSystem")
 @export var follow_smooth: float = 16.0
-@export var rain_amount: int = 2100
+@export var rain_amount: int = 2600
 @export var splash_amount: int = 560
 
 const RAIN_TEX: Texture2D = preload("res://assets/textures/rain_streak.png")
@@ -41,7 +41,7 @@ func _build_rain_emitter() -> void:
 
 	var ppm := ParticleProcessMaterial.new()
 	ppm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	ppm.emission_box_extents = Vector3(20.0, 11.0, 28.0)
+	ppm.emission_box_extents = Vector3(17.5, 10.5, 24.0)
 	ppm.direction = Vector3(0.16, -1.0, 0.08).normalized()
 	ppm.spread = 3.0
 	ppm.initial_velocity_min = 24.0
@@ -58,14 +58,14 @@ func _build_rain_emitter() -> void:
 	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	mat.albedo_color = Color(0.88, 0.93, 1.0, 0.38)
+	mat.albedo_color = Color(0.92, 0.96, 1.0, 0.48)
 	mat.albedo_texture = RAIN_TEX
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.25
 	mat.metallic_specular = 0.35
 
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.055, 1.85)
+	quad.size = Vector2(0.056, 1.95)
 	quad.material = mat
 	rain_particles.draw_pass_1 = quad
 	add_child(rain_particles)

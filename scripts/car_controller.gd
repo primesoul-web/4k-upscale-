@@ -31,6 +31,7 @@ extends Node3D
 @onready var taillight_l: Marker3D = $Taillight_L
 @onready var taillight_r: Marker3D = $Taillight_R
 @onready var rear_wing_mist: Marker3D = $RearWingMist
+@onready var rear_spray_light: OmniLight3D = get_node_or_null("RearSprayLight") as OmniLight3D
 
 var model_root: Node3D
 var wheel_fl: MeshInstance3D
@@ -178,6 +179,8 @@ func _make_soft_spray_material(tint: Color, prox_dist: float, tex: Texture2D) ->
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.92
 	mat.metallic_specular = 0.05
+	mat.backlight_enabled = true
+	mat.backlight = Color(0.92, 0.90, 0.94, 1.0)
 	return mat
 
 
@@ -422,11 +425,11 @@ func _apply_paint_finish() -> void:
 	if _paint_material == null:
 		return
 	if _is_metallic_livery:
-		_paint_material.metallic = 0.88
-		_paint_material.roughness = lerpf(0.28, 0.22, _rain_wetness)
+		_paint_material.metallic = 0.42
+		_paint_material.roughness = lerpf(0.30, 0.25, _rain_wetness)
 		_paint_material.clearcoat_enabled = true
 		_paint_material.clearcoat = 1.0
-		_paint_material.clearcoat_roughness = lerpf(0.06, 0.03, _rain_wetness)
+		_paint_material.clearcoat_roughness = lerpf(0.05, 0.03, _rain_wetness)
 		_paint_material.normal_enabled = true
 		_paint_material.normal_scale = 0.16
 	else:
@@ -442,6 +445,15 @@ func _apply_paint_finish() -> void:
 func set_rain_wetness(wetness: float) -> void:
 	_rain_wetness = clampf(wetness, 0.0, 1.0)
 	_apply_paint_finish()
+
+
+func set_rear_spray_light(energy: float, color: Color) -> void:
+	if rear_spray_light == null:
+		return
+	rear_spray_light.light_color = color
+	rear_spray_light.light_energy = energy
+	rear_spray_light.visible = energy > 0.001
+	rear_spray_light.shadow_enabled = false
 
 
 func update_wheels(forward_speed: float, steer_angle_rad: float, delta: float) -> void:

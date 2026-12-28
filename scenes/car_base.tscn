@@ -34,3 +34,12 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0.48, 0.61, 2.31)
 
 [node name="RearWingMist" type="Marker3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.04, 2.34)
+
+[node name="RearSprayLight" type="OmniLight3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.68, 2.86)
+light_color = Color(1, 0, 0.18, 1)
+light_energy = 1.55
+shadow_enabled = false
+omni_range = 5.6
+omni_attenuation = 1.75
+

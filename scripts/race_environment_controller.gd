@@ -153,47 +153,52 @@ enum LightingPreset {
 # Ambient / SDFGI fill profiles
 const AMBIENT_SKY_CONTRIB_BASE := 0.85
 const AMBIENT_ENERGY_BASE := 0.52
-const AMBIENT_SKY_CONTRIB_GI := 0.65
-const AMBIENT_ENERGY_GI := 0.32
-const AMBIENT_SKY_CONTRIB_RAIN_GI := 0.85
-const AMBIENT_ENERGY_RAIN_GI := 0.72
+const AMBIENT_SKY_CONTRIB_GI := 0.68
+const AMBIENT_ENERGY_GI := 0.42
+const AMBIENT_SKY_CONTRIB_RAIN_GI := 0.90
+const AMBIENT_ENERGY_RAIN_GI := 0.94
 
 # Directional SunLight profiles
 const SUN_COLOR_DRY := Color(1.0, 0.96, 0.90, 1.0)
-const SUN_ENERGY_DRY := 1.32
+const SUN_ENERGY_DRY := 1.28
 const SUN_SHADOW_BLUR_DRY := 1.2
 
 const SUN_COLOR_RAIN := Color(0.78, 0.84, 0.94, 1.0)
-const SUN_ENERGY_RAIN := 0.42
+const SUN_ENERGY_RAIN := 0.44
 const SUN_SHADOW_BLUR_RAIN := 2.8
 
 # AgX + HDR Bloom profiles
-const EXPOSURE_DRY := 0.98
-const EXPOSURE_RAIN := 1.08
-const AGX_CONTRAST_DRY := 1.22
-const AGX_CONTRAST_RAIN := 1.28
+const EXPOSURE_DRY := 1.16
+const EXPOSURE_RAIN := 1.21
+const AGX_CONTRAST_DRY := 1.18
+const AGX_CONTRAST_RAIN := 1.24
 
 const GLOW_THRESHOLD_DRY := 1.55
 const GLOW_INTENSITY_DRY := 0.28
 const GLOW_STRENGTH_DRY := 0.85
 const GLOW_BLOOM_DRY := 0.0
 
-const GLOW_THRESHOLD_RAIN := 1.14
-const GLOW_INTENSITY_RAIN := 0.48
-const GLOW_STRENGTH_RAIN := 0.92
+const GLOW_THRESHOLD_RAIN := 1.05
+const GLOW_INTENSITY_RAIN := 0.60
+const GLOW_STRENGTH_RAIN := 0.95
 const GLOW_BLOOM_RAIN := 0.04
 
-# Headlight / Taillight emissive profiles
-const TAILLIGHT_COLOR := Color(1.0, 0.045, 0.03, 1.0)
+# Headlight / Taillight emissive profiles (sRGB Color(1, 0, 0.22) => linear ~(1.0, 0.0, 0.040) to counter AgX orange shift)
+const TAILLIGHT_COLOR := Color(1.0, 0.0, 0.22, 1.0)
 const HEADLIGHT_COLOR := Color(1.0, 0.96, 0.88, 1.0)
-const TAILLIGHT_ENERGY_DRY := 2.6
-const HEADLIGHT_ENERGY_DRY := 2.2
-const TAILLIGHT_ENERGY_RAIN := 8.5
-const HEADLIGHT_ENERGY_RAIN := 7.2
+const TAILLIGHT_ENERGY_DRY := 1.75
+const HEADLIGHT_ENERGY_DRY := 2.0
+const TAILLIGHT_ENERGY_RAIN := 5.3
+const HEADLIGHT_ENERGY_RAIN := 6.0
+
+# Shadowless RearSprayLight OmniLight3D profile (illuminates hanging spray & wake mist crimson)
+const REAR_SPRAY_LIGHT_COLOR := Color(1.0, 0.0, 0.18, 1.0)
+const REAR_SPRAY_LIGHT_ENERGY_RAIN := 1.55
+const REAR_SPRAY_LIGHT_ENERGY_DRY := 0.0
 
 # Vignette profile (zero blur / zero chromatic aberration)
-const VIGNETTE_STRENGTH_DRY := 0.08
-const VIGNETTE_STRENGTH_RAIN := 0.24
+const VIGNETTE_STRENGTH_DRY := 0.04
+const VIGNETTE_STRENGTH_RAIN := 0.11
 
 var _sun_light: DirectionalLight3D
 var _world_env: WorldEnvironment
@@ -280,9 +285,12 @@ func _sync_car_wetness() -> void:
 		return
 	var wet_val: float = 1.0 if weather_rain else 0.0
 	var particles_active: bool = weather_rain and layer_particles
+	var spray_light_energy: float = REAR_SPRAY_LIGHT_ENERGY_RAIN if (weather_rain and layer_bloom and layer_car_lights) else REAR_SPRAY_LIGHT_ENERGY_DRY
 	for car in cars_var:
 		if car != null and car.has_method("set_rain_wetness"):
 			car.call("set_rain_wetness", wet_val)
+		if car != null and car.has_method("set_rear_spray_light"):
+			car.call("set_rear_spray_light", spray_light_energy, REAR_SPRAY_LIGHT_COLOR)
 	if _race_manager.has_method("set_particles_context"):
 		_race_manager.call("set_particles_context", wet_val, particles_active)
 
@@ -350,7 +358,7 @@ func apply_environment_state() -> void:
 		if layer_gi:
 			env.ambient_light_sky_contribution = AMBIENT_SKY_CONTRIB_RAIN_GI if weather_rain else AMBIENT_SKY_CONTRIB_GI
 			env.ambient_light_energy = AMBIENT_ENERGY_RAIN_GI if weather_rain else AMBIENT_ENERGY_GI
-			env.sdfgi_energy = 1.25 if weather_rain else 1.05
+			env.sdfgi_energy = 1.38 if weather_rain else 1.12
 		else:
 			env.ambient_light_sky_contribution = AMBIENT_SKY_CONTRIB_BASE
 			env.ambient_light_energy = AMBIENT_ENERGY_BASE
@@ -362,15 +370,22 @@ func apply_environment_state() -> void:
 		env.ssr_fade_out = 1.6
 		env.ssr_depth_tolerance = 0.25
 
-		# Restrained physically grounded HDR Glow / Bloom (inner halo focused)
+		# Physically grounded HDR Glow / Bloom (wider damp-air halo in Rain Mode, tight crisp glint in Sunny Mode)
 		env.glow_enabled = layer_bloom
 		env.glow_normalized = true
 		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
-		env.set("glow_levels/1", 0.25)
-		env.set("glow_levels/2", 0.90)
-		env.set("glow_levels/3", 0.45)
-		env.set("glow_levels/4", 0.12)
-		env.set("glow_levels/5", 0.0)
+		if weather_rain:
+			env.set("glow_levels/1", 0.20)
+			env.set("glow_levels/2", 0.75)
+			env.set("glow_levels/3", 0.70)
+			env.set("glow_levels/4", 0.42)
+			env.set("glow_levels/5", 0.16)
+		else:
+			env.set("glow_levels/1", 0.20)
+			env.set("glow_levels/2", 0.80)
+			env.set("glow_levels/3", 0.45)
+			env.set("glow_levels/4", 0.14)
+			env.set("glow_levels/5", 0.0)
 		env.set("glow_levels/6", 0.0)
 		env.set("glow_levels/7", 0.0)
 		env.glow_hdr_scale = 2.0

@@ -141,15 +141,15 @@ void fragment() {
 	float wetness = clamp(track_wetness, 0.0, 1.0);
 	float puddle_mask = raw_puddle * smoothstep(0.05, 0.75, wetness);
 
-	// Porous asphalt darkening: ~40% on damp tarmac, ~54% inside standing puddles.
-	vec3 damp_albedo = dry_albedo * mix(1.0, 0.60, wetness);
-	vec3 puddle_albedo = dry_albedo * mix(1.0, 0.46, wetness) * vec3(0.95, 0.98, 1.04);
+	// Porous asphalt darkening: ~29% on damp tarmac, ~39% inside standing puddles (dark slate, not black coal).
+	vec3 damp_albedo = dry_albedo * mix(1.0, 0.71, wetness);
+	vec3 puddle_albedo = dry_albedo * mix(1.0, 0.61, wetness) * vec3(0.95, 0.98, 1.04);
 	vec3 albedo = mix(damp_albedo, puddle_albedo, puddle_mask);
 
-	// Mirror roughness: ~0.27 satin damp margins, ~0.026 glassy standing puddles for crisp puddle contrast.
-	float damp_rough = mix(dry_rough, 0.27, wetness);
-	float rough = mix(damp_rough, 0.026, puddle_mask);
-	float spec = mix(specular_amount, 0.64, wetness);
+	// Mirror roughness: ~0.25 satin damp margins, ~0.032 glassy standing puddles for crisp puddle edge sheen.
+	float damp_rough = mix(dry_rough, 0.25, wetness);
+	float rough = mix(damp_rough, 0.032, puddle_mask);
+	float spec = mix(specular_amount, 0.68, wetness);
 
 	// Flatten aggregate normals inside puddles, preserving damp stone grit outside them.
 	float normal_keep = mix(mix(1.0, 0.68, wetness), 0.05, puddle_mask);

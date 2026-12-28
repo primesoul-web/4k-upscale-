@@ -5,13 +5,13 @@
 [resource]
 resource_name = "CarPaint"
 albedo_color = Color(0.84, 0.16, 0.16, 1)
-metallic = 0.88
-roughness = 0.28
+metallic = 0.42
+roughness = 0.3
 normal_enabled = true
 normal_scale = 0.16
 normal_texture = ExtResource("1_normal")
 clearcoat_enabled = true
 clearcoat = 1.0
-clearcoat_roughness = 0.06
+clearcoat_roughness = 0.05
 uv1_scale = Vector3(6, 6, 6)
 uv1_triplanar = true
