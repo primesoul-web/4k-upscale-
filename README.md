@@ -37,7 +37,7 @@ Complete 10-layer real-time racing prototype in **Godot 4.8 Forward+** with firs
 - **Perimeter**: `2054.71 m` closed loop (`12.0 m` road width, `1.2 m` red/white curbs, `1.9 m` runoff shoulders, `0.6 m × 0.90 m` outer barriers).
 - **Elevation**: `0.18 m` (main start/finish straight) to `9.62 m` (back ridge S-curves), max grade ~`2.15%`.
 - **Terrain & Forest**: `2200 m × 2200 m` ground plane surrounded by `23,000` instanced European forest trees (`0` tree collision bodies, `min_clearance = 14.21 m`).
-- **Final Step 10.5 `llvmpipe` Telemetry**: Rain `GRID` `708` dc / `136.9 ms`, Rain `CHASE` `724` dc / `143.6 ms`; Sunny `GRID` `704` dc / `140.9 ms`, Sunny `CHASE` `660` dc / `146.0 ms`.
+- **Final `llvmpipe` Telemetry**: Rain `GRID` `708` dc / `132.3 ms`, Rain `CHASE` `724` dc / `120.2 ms`; Sunny `GRID` `704` dc / `135.4 ms`, Sunny `CHASE` `660` dc / `137.4 ms`.
 
 ## Controls
 
@@ -46,6 +46,18 @@ Complete 10-layer real-time racing prototype in **Godot 4.8 Forward+** with firs
 - `C` — Toggle between `CHASE` (pack broadcast rig) and `GRID` (static reference camera).
 - `V` — Toggle **Sunny Mode / Rain Mode** anytime (works in both AI Pack and Player driving modes; `W` also toggles in AI mode, and `--rain=0|1` overrides at launch).
 - `H` — Show/hide the corner HUD.
+- `F11` / `Alt+Enter` — Toggle fullscreen / windowed mode (`1280×720` resizable, `canvas_items` expand).
+- `Esc` — Quit cleanly.
+
+## Windows 64-bit Build
+
+Export a self-contained single-executable release build (`dist/` is gitignored; prebuilt `RacingDemo_Win64.zip` is attached to the GitHub Release):
+
+```bash
+godot4 --headless --export-release "Windows Desktop" dist/windows/RacingDemo.exe
+```
+
+For Windows PCs without Vulkan 1.2+ support, launch via `Play_Compatibility_OpenGL3.bat` (`--rendering-driver opengl3`); `RaceEnvironmentController` automatically disables Forward+-only features (`SDFGI`, `SSIL`, `SSAO`, `SSR`, contact shadows, and `ReflectionProbe` capture) with zero runtime errors.
 
 ## Car Model (`race_car.glb` inside `car_base.tscn`)
 
@@ -86,10 +98,10 @@ blender --background --python tools/generate_trees.py -- --output-dir assets/mod
 20. `screenshots/20_ssr_rain_chase_t2s.png` — Closer `CHASE` pose at `t = 2.00s` (`659` draw calls, `384,968` prims, `124.6 ms`).
 21. `screenshots/21_particles_grid.png` — Step 9 Particle System (slanted rain streaks + road splashes, clean parked cars, preserved SSR puddles; `GRID`, `t = 0.00s`, `707` draw calls, `427,794` prims, `142.4 ms`).
 22. `screenshots/22_particles_chase_t2s.png` — Closer `CHASE` pose at `t = 2.00s` (`723` draw calls, `396,316` prims, `148.3 ms`, rooster-tail spray plumes, hanging wake mist, rear droplet arcs, and rain streaks).
-23. `screenshots/23_bloom_rain_grid.png` — Step 10.5 Final Rain Bloom (`AgX` exposure `1.21`, `metallic = 0.42`, ruby taillights `5.3` + `RearSprayLights`, wet slate puddles, sharper rain, vignette `0.11`; `GRID`, `t = 0.00s`, `708` draw calls, `428,794` prims, `136.9 ms`).
-24. `screenshots/24_bloom_rain_chase_t2s.png` — Step 10.5 Final Rain Bloom (`CHASE`, `t = 2.00s`, `724` draw calls, `397,316` prims, `143.6 ms`, crimson `RearSprayLight`-lit rooster-tail spray & wake mist, satin carbon endplates, widened Rain bloom).
-25. `screenshots/25_bloom_sunny_grid.png` — Step 10.5 Final Sunny Bloom (`AgX` exposure `1.16`, ambient `0.42`, `metallic = 0.42` purple/teal/blue liveries, ruby taillights `1.75`, open sunlit shadows, `0.00%` sky clip; `GRID`, `t = 0.00s`, `704` draw calls, `422,476` prims, `140.9 ms`).
-26. `screenshots/26_bloom_sunny_chase_t2s.png` — Step 10.5 Final Sunny Bloom (`CHASE`, `t = 2.00s`, `660` draw calls, `384,982` prims, `146.0 ms`, crisp non-clipping Car 5 deck, satin carbon, zero particles).
+23. `screenshots/23_bloom_rain_grid.png` — Final Rain Bloom (`AgX` `1.21`, racing-crimson taillights `5.4`, parked `RearSprayLight` idle `0.35`, wet slate puddles, `[F11]`/`[Esc]` HUD; `GRID`, `t = 0.00s`, `708` dc, `428,842` prims, `132.3 ms`).
+24. `screenshots/24_bloom_rain_chase_t2s.png` — Final Rain Bloom (`CHASE`, `t = 2.00s`, `724` dc, `397,364` prims, `120.2 ms`, speed-ramped `1.55` deep crimson `RearSprayLight`-lit rooster-tail spray & wake mist, satin carbon).
+25. `screenshots/25_bloom_sunny_grid.png` — Final Sunny Bloom (`AgX` `1.16`, ambient `0.42`, `metallic = 0.42` purple/teal/blue liveries, deep red taillights `1.25`, open sunlit shadows, `0.00%` sky clip; `GRID`, `t = 0.00s`, `704` dc, `422,524` prims, `135.4 ms`).
+26. `screenshots/26_bloom_sunny_chase_t2s.png` — Final Sunny Bloom (`CHASE`, `t = 2.00s`, `660` dc, `385,030` prims, `137.4 ms`, deep red lenses, non-clipping Car 5 deck, satin carbon, zero particles).
 
 To recapture:
 

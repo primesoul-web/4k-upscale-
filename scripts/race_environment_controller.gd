@@ -183,16 +183,17 @@ const GLOW_INTENSITY_RAIN := 0.60
 const GLOW_STRENGTH_RAIN := 0.95
 const GLOW_BLOOM_RAIN := 0.04
 
-# Headlight / Taillight emissive profiles (sRGB Color(1, 0, 0.22) => linear ~(1.0, 0.0, 0.040) to counter AgX orange shift)
-const TAILLIGHT_COLOR := Color(1.0, 0.0, 0.22, 1.0)
+# Headlight / Taillight emissive profiles (pure racing crimson sRGB Color(1, 0, 0.09))
+const TAILLIGHT_COLOR := Color(1.0, 0.0, 0.09, 1.0)
 const HEADLIGHT_COLOR := Color(1.0, 0.96, 0.88, 1.0)
-const TAILLIGHT_ENERGY_DRY := 1.75
+const TAILLIGHT_ENERGY_DRY := 1.25
 const HEADLIGHT_ENERGY_DRY := 2.0
-const TAILLIGHT_ENERGY_RAIN := 5.3
+const TAILLIGHT_ENERGY_RAIN := 5.4
 const HEADLIGHT_ENERGY_RAIN := 6.0
 
-# Shadowless RearSprayLight OmniLight3D profile (illuminates hanging spray & wake mist crimson)
-const REAR_SPRAY_LIGHT_COLOR := Color(1.0, 0.0, 0.18, 1.0)
+# Shadowless RearSprayLight OmniLight3D profile (ramps 0.35 parked -> 1.55 at speed in Rain Mode)
+const REAR_SPRAY_LIGHT_COLOR := Color(1.0, 0.02, 0.05, 1.0)
+const REAR_SPRAY_LIGHT_ENERGY_IDLE := 0.35
 const REAR_SPRAY_LIGHT_ENERGY_RAIN := 1.55
 const REAR_SPRAY_LIGHT_ENERGY_DRY := 0.0
 
@@ -207,9 +208,11 @@ var _probes_root: Node
 var _rain_system: Node
 var _vignette_rect: ColorRect
 var _applying: bool = false
+var _is_compat_renderer: bool = false
 
 
 func _ready() -> void:
+	_is_compat_renderer = RenderingServer.get_current_rendering_method() == "gl_compatibility"
 	_sun_light = get_node_or_null(sun_light_path) as DirectionalLight3D
 	_world_env = get_node_or_null(world_env_path) as WorldEnvironment
 	_race_manager = get_node_or_null(race_manager_path)
@@ -226,9 +229,27 @@ func _ready() -> void:
 	call_deferred("refresh_reflection_probes")
 
 
+func is_compatibility_renderer() -> bool:
+	return _is_compat_renderer
+
+
+func toggle_fullscreen() -> void:
+	var mode: int = DisplayServer.window_get_mode()
+	if mode == DisplayServer.WINDOW_MODE_FULLSCREEN or mode == DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_WINDOWED)
+	else:
+		DisplayServer.window_set_mode(DisplayServer.WINDOW_MODE_FULLSCREEN)
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_V:
+		if event.physical_keycode == KEY_ESCAPE:
+			get_tree().quit(0)
+		elif event.physical_keycode == KEY_F11:
+			toggle_fullscreen()
+		elif (event.physical_keycode == KEY_ENTER or event.physical_keycode == KEY_KP_ENTER) and event.alt_pressed:
+			toggle_fullscreen()
+		elif event.physical_keycode == KEY_V:
 			# Universal Sunny <-> Rain toggle active in both AI Pack and Player driving modes.
 			weather_rain = not weather_rain
 		elif event.physical_keycode == KEY_W:
@@ -285,18 +306,24 @@ func _sync_car_wetness() -> void:
 		return
 	var wet_val: float = 1.0 if weather_rain else 0.0
 	var particles_active: bool = weather_rain and layer_particles
-	var spray_light_energy: float = REAR_SPRAY_LIGHT_ENERGY_RAIN if (weather_rain and layer_bloom and layer_car_lights) else REAR_SPRAY_LIGHT_ENERGY_DRY
+	var spray_light_on: bool = weather_rain and layer_bloom and layer_car_lights
 	for car in cars_var:
 		if car != null and car.has_method("set_rain_wetness"):
 			car.call("set_rain_wetness", wet_val)
 		if car != null and car.has_method("set_rear_spray_light"):
-			car.call("set_rear_spray_light", spray_light_energy, REAR_SPRAY_LIGHT_COLOR)
+			car.call(
+				"set_rear_spray_light",
+				REAR_SPRAY_LIGHT_ENERGY_IDLE if spray_light_on else REAR_SPRAY_LIGHT_ENERGY_DRY,
+				REAR_SPRAY_LIGHT_ENERGY_RAIN if spray_light_on else REAR_SPRAY_LIGHT_ENERGY_DRY,
+				REAR_SPRAY_LIGHT_COLOR,
+				spray_light_on
+			)
 	if _race_manager.has_method("set_particles_context"):
 		_race_manager.call("set_particles_context", wet_val, particles_active)
 
 
 func refresh_reflection_probes() -> void:
-	if _probes_root == null:
+	if _probes_root == null or _is_compat_renderer:
 		return
 	for child in _probes_root.get_children():
 		if child is ReflectionProbe:
@@ -321,7 +348,8 @@ func apply_environment_state() -> void:
 
 	if _sun_light != null:
 		_sun_light.shadow_enabled = layer_shadows
-		_sun_light.shadow_contact_shadows_allow = layer_shadows
+		if not _is_compat_renderer:
+			_sun_light.shadow_contact_shadows_allow = layer_shadows
 		_sun_light.light_color = SUN_COLOR_RAIN if weather_rain else SUN_COLOR_DRY
 		_sun_light.light_energy = SUN_ENERGY_RAIN if weather_rain else SUN_ENERGY_DRY
 		_sun_light.shadow_blur = SUN_SHADOW_BLUR_RAIN if weather_rain else SUN_SHADOW_BLUR_DRY
@@ -346,29 +374,42 @@ func apply_environment_state() -> void:
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
 		env.tonemap_exposure = EXPOSURE_RAIN if weather_rain else EXPOSURE_DRY
 		env.tonemap_agx_contrast = AGX_CONTRAST_RAIN if weather_rain else AGX_CONTRAST_DRY
-		if _world_env.camera_attributes is CameraAttributesPractical:
+		if _world_env.camera_attributes is CameraAttributesPractical and not _is_compat_renderer:
 			var ca := _world_env.camera_attributes as CameraAttributesPractical
 			ca.auto_exposure_enabled = false
 			ca.exposure_multiplier = 1.0
 
-		# Global Illumination (SDFGI + SSIL + Multi-Bounce SSAO)
-		env.sdfgi_enabled = layer_gi
-		env.ssil_enabled = layer_gi
-		env.ssao_enabled = layer_gi
-		if layer_gi:
-			env.ambient_light_sky_contribution = AMBIENT_SKY_CONTRIB_RAIN_GI if weather_rain else AMBIENT_SKY_CONTRIB_GI
-			env.ambient_light_energy = AMBIENT_ENERGY_RAIN_GI if weather_rain else AMBIENT_ENERGY_GI
-			env.sdfgi_energy = 1.38 if weather_rain else 1.12
+		if _is_compat_renderer:
+			# OpenGL3 Compatibility fallback: disable Forward+-only GI/SSR/contact effects cleanly.
+			env.sdfgi_enabled = false
+			env.ssil_enabled = false
+			env.ssao_enabled = false
+			env.ssr_enabled = false
+			env.volumetric_fog_enabled = false
+			env.ambient_light_sky_contribution = 0.85 if weather_rain else 0.72
+			env.ambient_light_energy = 0.96 if weather_rain else 0.54
+			if _probes_root != null:
+				_probes_root.visible = false
 		else:
-			env.ambient_light_sky_contribution = AMBIENT_SKY_CONTRIB_BASE
-			env.ambient_light_energy = AMBIENT_ENERGY_BASE
+			# Global Illumination (SDFGI + SSIL + Multi-Bounce SSAO)
+			env.sdfgi_enabled = layer_gi
+			env.ssil_enabled = layer_gi
+			env.ssao_enabled = layer_gi
+			if layer_gi:
+				env.ambient_light_sky_contribution = AMBIENT_SKY_CONTRIB_RAIN_GI if weather_rain else AMBIENT_SKY_CONTRIB_GI
+				env.ambient_light_energy = AMBIENT_ENERGY_RAIN_GI if weather_rain else AMBIENT_ENERGY_GI
+				env.sdfgi_energy = 1.38 if weather_rain else 1.12
+			else:
+				env.ambient_light_sky_contribution = AMBIENT_SKY_CONTRIB_BASE
+				env.ambient_light_energy = AMBIENT_ENERGY_BASE
 
-		# Screen Space Reflections (active in Rain Mode, clean matte tarmac in Sunny Mode)
-		env.ssr_enabled = weather_rain and layer_ssr
-		env.ssr_max_steps = 128
-		env.ssr_fade_in = 0.12
-		env.ssr_fade_out = 1.6
-		env.ssr_depth_tolerance = 0.25
+			# Screen Space Reflections (active in Rain Mode, clean matte tarmac in Sunny Mode)
+			env.ssr_enabled = weather_rain and layer_ssr
+			env.ssr_max_steps = 128
+			env.ssr_fade_in = 0.12
+			env.ssr_fade_out = 1.6
+			env.ssr_depth_tolerance = 0.25
+			env.volumetric_fog_enabled = false
 
 		# Physically grounded HDR Glow / Bloom (wider damp-air halo in Rain Mode, tight crisp glint in Sunny Mode)
 		env.glow_enabled = layer_bloom
@@ -395,7 +436,6 @@ func apply_environment_state() -> void:
 		env.glow_bloom = GLOW_BLOOM_RAIN if weather_rain else GLOW_BLOOM_DRY
 
 		# Atmospheric depth fog (volumetric fog stays OFF)
-		env.volumetric_fog_enabled = false
 		env.fog_enabled = true
 		if weather_rain:
 			env.fog_light_color = Color(0.36, 0.41, 0.47, 1.0)

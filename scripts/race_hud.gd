@@ -53,4 +53,5 @@ func _update_text() -> void:
 				wx_str = "SUNNY BLOOM (23K TREES)"
 			else:
 				wx_str = "SUNNY GI (23K TREES)"
-	status_label.text = "t=%.2fs | Seed %d | %s | Cam: %s | %s\n[R] Replay  [P] Player/AI  [C] Camera  [V] Sunny/Rain  [H] HUD" % [t, seed_val, mode_str, cam_str, wx_str]
+	var compat_tag: String = " [OpenGL3]" if (_env_ctrl != null and _env_ctrl.has_method("is_compatibility_renderer") and bool(_env_ctrl.call("is_compatibility_renderer"))) else ""
+	status_label.text = "t=%.2fs | Seed %d | %s | Cam: %s | %s%s\n[R] Replay  [P] Player/AI  [C] Camera  [V] Sunny/Rain  [H] HUD  [F11] Fullscreen  [Esc] Quit" % [t, seed_val, mode_str, cam_str, wx_str, compat_tag]

@@ -66,6 +66,10 @@ var _particles_enabled: bool = true
 var _spray_emitters: Array[Dictionary] = []
 var _wake_emitter: GPUParticles3D
 var _droplet_emitters: Array[GPUParticles3D] = []
+var _spray_light_enabled: bool = false
+var _spray_light_color: Color = Color(1.0, 0.02, 0.05, 1.0)
+var _spray_light_idle_energy: float = 0.35
+var _spray_light_max_energy: float = 1.55
 
 
 func _ready() -> void:
@@ -328,10 +332,20 @@ func set_particles_enabled(enabled: bool) -> void:
 
 
 func update_spray(forward_speed: float, wetness: float, cam_pos: Vector3) -> void:
+	var spd: float = absf(forward_speed)
+	if rear_spray_light != null:
+		if _spray_light_enabled:
+			var speed_light_t: float = clampf((spd - 1.0) / 15.0, 0.0, 1.0)
+			rear_spray_light.light_color = _spray_light_color
+			rear_spray_light.light_energy = lerpf(_spray_light_idle_energy, _spray_light_max_energy, speed_light_t)
+			rear_spray_light.visible = rear_spray_light.light_energy > 0.001
+			rear_spray_light.shadow_enabled = false
+		else:
+			rear_spray_light.light_energy = 0.0
+			rear_spray_light.visible = false
 	if _spray_emitters.is_empty():
 		return
 	var eff_wet: float = clampf(wetness, 0.0, 1.0) if _particles_enabled else 0.0
-	var spd: float = absf(forward_speed)
 	var speed_t: float = clampf((spd - 2.0) / 22.0, 0.0, 1.0)
 	if eff_wet <= 0.01 or speed_t <= 0.001:
 		for entry in _spray_emitters:
@@ -447,12 +461,16 @@ func set_rain_wetness(wetness: float) -> void:
 	_apply_paint_finish()
 
 
-func set_rear_spray_light(energy: float, color: Color) -> void:
+func set_rear_spray_light(idle_energy: float, max_energy: float, color: Color, enabled: bool) -> void:
+	_spray_light_idle_energy = idle_energy
+	_spray_light_max_energy = max_energy
+	_spray_light_color = color
+	_spray_light_enabled = enabled
 	if rear_spray_light == null:
 		return
 	rear_spray_light.light_color = color
-	rear_spray_light.light_energy = energy
-	rear_spray_light.visible = energy > 0.001
+	rear_spray_light.light_energy = idle_energy if enabled else 0.0
+	rear_spray_light.visible = enabled and idle_energy > 0.001
 	rear_spray_light.shadow_enabled = false
 
 
@@ -490,6 +508,10 @@ func reset_visuals() -> void:
 	_steer_angle_rad = 0.0
 	update_wheels(0.0, 0.0, 0.0)
 	reset_particles()
+	if rear_spray_light != null:
+		rear_spray_light.light_color = _spray_light_color
+		rear_spray_light.light_energy = _spray_light_idle_energy if _spray_light_enabled else 0.0
+		rear_spray_light.visible = _spray_light_enabled and _spray_light_idle_energy > 0.001
 
 
 func get_wheel_spin_angle() -> float:

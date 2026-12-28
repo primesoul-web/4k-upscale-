@@ -37,8 +37,8 @@ transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 1.04, 2.34)
 
 [node name="RearSprayLight" type="OmniLight3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.68, 2.86)
-light_color = Color(1, 0, 0.18, 1)
-light_energy = 1.55
+light_color = Color(1, 0.02, 0.05, 1)
+light_energy = 0.35
 shadow_enabled = false
 omni_range = 5.6
 omni_attenuation = 1.75

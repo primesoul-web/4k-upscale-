@@ -7,4 +7,5 @@
 *.tmp
 export.cfg
 android/
+dist/
 .DS_Store
