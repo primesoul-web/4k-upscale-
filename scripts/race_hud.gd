@@ -37,12 +37,20 @@ func _update_text() -> void:
 	var seed_val: int = _race_manager.race_seed if _race_manager != null else 0
 	var mode_str: String = "PLAYER (Car 0)" if (_race_manager != null and _race_manager.player_controls_car_0) else "AI PACK (8 Cars)"
 	var cam_str: String = "GRID" if (_camera_rig != null and _camera_rig.is_static_camera_active()) else "CHASE"
-	var wx_str: String = "DRY GI (23K TREES)"
-	if _env_ctrl != null and _env_ctrl.weather_rain:
-		if _env_ctrl.layer_particles:
-			wx_str = "RAIN PARTICLES (23K TREES)"
-		elif _env_ctrl.layer_ssr:
-			wx_str = "RAIN SSR (23K TREES)"
+	var wx_str: String = "SUNNY GI (23K TREES)"
+	if _env_ctrl != null:
+		if _env_ctrl.weather_rain:
+			if _env_ctrl.layer_bloom:
+				wx_str = "RAIN BLOOM (23K TREES)"
+			elif _env_ctrl.layer_particles:
+				wx_str = "RAIN PARTICLES (23K TREES)"
+			elif _env_ctrl.layer_ssr:
+				wx_str = "RAIN SSR (23K TREES)"
+			else:
+				wx_str = "RAIN (23K TREES)"
 		else:
-			wx_str = "RAIN (23K TREES)"
-	status_label.text = "t=%.2fs | Seed %d | %s | Cam: %s | %s\n[R] Replay  [P] Player/AI  [C] Camera  [W] Weather  [H] HUD" % [t, seed_val, mode_str, cam_str, wx_str]
+			if _env_ctrl.layer_bloom:
+				wx_str = "SUNNY BLOOM (23K TREES)"
+			else:
+				wx_str = "SUNNY GI (23K TREES)"
+	status_label.text = "t=%.2fs | Seed %d | %s | Cam: %s | %s\n[R] Replay  [P] Player/AI  [C] Camera  [V] Sunny/Rain  [H] HUD" % [t, seed_val, mode_str, cam_str, wx_str]

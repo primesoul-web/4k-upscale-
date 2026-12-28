@@ -1,9 +1,11 @@
 class_name RaceEnvironmentController
 extends Node3D
-## Preset and visual-layer manager attached to MainRace.
-## Step 8 defaults to Rain Mode + SSR (overcast storm clouds, diffused SunLight,
-## wet asphalt/puddles/ripples, dampened track & car clearcoat, boosted taillights,
-## and ReflectionProbe corridor fallbacks). Press [W] in AI Pack mode or pass --rain=0/1.
+## Complete 10-layer environment & weather preset controller attached to MainRace.
+## Supports first-class parity between Rain Mode (weather_rain=true) and Sunny Mode
+## (weather_rain=false), including AgX tone mapping, locked exposure, HDR Bloom,
+## volumetric clouds, PSSM + contact shadows, SDFGI/SSIL/SSAO, SSR + ReflectionProbes,
+## GPU rain/spray particles, and a subtle corner vignette.
+## Toggle anytime with [V] (works in both AI and Player modes), [W] (AI mode), or --rain=0/1.
 
 signal environment_changed(state: Dictionary)
 
@@ -24,12 +26,13 @@ enum LightingPreset {
 	set(value):
 		weather_rain = value
 		layer_wet_asphalt = value
+		layer_ssr = value
 		lighting_preset = LightingPreset.RAIN_STORM if value else LightingPreset.PARTLY_CLOUDY_DRY
 		_apply_if_ready()
 		if is_node_ready():
 			refresh_reflection_probes()
 
-@export_range(0.0, 1.0, 0.01) var cloud_coverage: float = 0.48:
+@export_range(0.0, 1.0, 0.01) var cloud_coverage: float = 0.46:
 	set(value):
 		cloud_coverage = value
 		_apply_if_ready()
@@ -113,12 +116,18 @@ enum LightingPreset {
 		layer_particles_spray = value
 		_apply_if_ready()
 
-@export var layer_car_lights: bool = false:
+@export var layer_car_lights: bool = true:
 	set(value):
 		layer_car_lights = value
 		_apply_if_ready()
 
-@export var layer_post_processing: bool = false:
+@export var layer_bloom: bool = true:
+	set(value):
+		layer_bloom = value
+		layer_post_processing = value
+		_apply_if_ready()
+
+@export var layer_post_processing: bool = true:
 	set(value):
 		layer_post_processing = value
 		_apply_if_ready()
@@ -129,6 +138,7 @@ enum LightingPreset {
 @export var race_manager_path: NodePath = NodePath("RaceManager")
 @export var reflection_probes_path: NodePath = NodePath("ReflectionProbes")
 @export var rain_system_path: NodePath = NodePath("RainSystem")
+@export var vignette_rect_path: NodePath = NodePath("LensFinishLayer/VignetteRect")
 
 @export_group("Wet Materials")
 @export var asphalt_material: ShaderMaterial = preload("res://materials/asphalt_normal.tres")
@@ -140,6 +150,7 @@ enum LightingPreset {
 @export var headlight_material: StandardMaterial3D = preload("res://materials/headlight_pbr.tres")
 @export var taillight_material: StandardMaterial3D = preload("res://materials/taillight_pbr.tres")
 
+# Ambient / SDFGI fill profiles
 const AMBIENT_SKY_CONTRIB_BASE := 0.85
 const AMBIENT_ENERGY_BASE := 0.52
 const AMBIENT_SKY_CONTRIB_GI := 0.65
@@ -147,19 +158,49 @@ const AMBIENT_ENERGY_GI := 0.32
 const AMBIENT_SKY_CONTRIB_RAIN_GI := 0.85
 const AMBIENT_ENERGY_RAIN_GI := 0.72
 
+# Directional SunLight profiles
 const SUN_COLOR_DRY := Color(1.0, 0.96, 0.90, 1.0)
-const SUN_ENERGY_DRY := 1.25
+const SUN_ENERGY_DRY := 1.32
 const SUN_SHADOW_BLUR_DRY := 1.2
 
 const SUN_COLOR_RAIN := Color(0.78, 0.84, 0.94, 1.0)
 const SUN_ENERGY_RAIN := 0.42
 const SUN_SHADOW_BLUR_RAIN := 2.8
 
+# AgX + HDR Bloom profiles
+const EXPOSURE_DRY := 0.98
+const EXPOSURE_RAIN := 1.08
+const AGX_CONTRAST_DRY := 1.22
+const AGX_CONTRAST_RAIN := 1.28
+
+const GLOW_THRESHOLD_DRY := 1.55
+const GLOW_INTENSITY_DRY := 0.28
+const GLOW_STRENGTH_DRY := 0.85
+const GLOW_BLOOM_DRY := 0.0
+
+const GLOW_THRESHOLD_RAIN := 1.14
+const GLOW_INTENSITY_RAIN := 0.48
+const GLOW_STRENGTH_RAIN := 0.92
+const GLOW_BLOOM_RAIN := 0.04
+
+# Headlight / Taillight emissive profiles
+const TAILLIGHT_COLOR := Color(1.0, 0.045, 0.03, 1.0)
+const HEADLIGHT_COLOR := Color(1.0, 0.96, 0.88, 1.0)
+const TAILLIGHT_ENERGY_DRY := 2.6
+const HEADLIGHT_ENERGY_DRY := 2.2
+const TAILLIGHT_ENERGY_RAIN := 8.5
+const HEADLIGHT_ENERGY_RAIN := 7.2
+
+# Vignette profile (zero blur / zero chromatic aberration)
+const VIGNETTE_STRENGTH_DRY := 0.08
+const VIGNETTE_STRENGTH_RAIN := 0.24
+
 var _sun_light: DirectionalLight3D
 var _world_env: WorldEnvironment
 var _race_manager: Node
 var _probes_root: Node
 var _rain_system: Node
+var _vignette_rect: ColorRect
 var _applying: bool = false
 
 
@@ -169,6 +210,7 @@ func _ready() -> void:
 	_race_manager = get_node_or_null(race_manager_path)
 	_probes_root = get_node_or_null(reflection_probes_path)
 	_rain_system = get_node_or_null(rain_system_path)
+	_vignette_rect = get_node_or_null(vignette_rect_path) as ColorRect
 	# Allow CLI flag --rain=0|1 to override scene default deterministically at startup.
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--rain="):
@@ -181,7 +223,10 @@ func _ready() -> void:
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo:
-		if event.physical_keycode == KEY_W:
+		if event.physical_keycode == KEY_V:
+			# Universal Sunny <-> Rain toggle active in both AI Pack and Player driving modes.
+			weather_rain = not weather_rain
+		elif event.physical_keycode == KEY_W:
 			# Avoid fighting player WASD throttle when Car 0 is player-controlled.
 			var is_player_driving: bool = (
 				_race_manager != null and bool(_race_manager.get("player_controls_car_0"))
@@ -216,6 +261,7 @@ func get_state() -> Dictionary:
 		"layer_particles": layer_particles,
 		"layer_particles_spray": layer_particles_spray,
 		"layer_car_lights": layer_car_lights,
+		"layer_bloom": layer_bloom,
 		"layer_post_processing": layer_post_processing,
 	}
 
@@ -288,6 +334,16 @@ func apply_environment_state() -> void:
 			sky_mat.set_shader_parameter("cloud_speed", eff_speed)
 			sky_mat.set_shader_parameter("storm_darkness", eff_darkness)
 
+		# AgX tone mapping with locked manual exposure (auto_exposure_enabled = false).
+		env.tonemap_mode = Environment.TONE_MAPPER_AGX
+		env.tonemap_exposure = EXPOSURE_RAIN if weather_rain else EXPOSURE_DRY
+		env.tonemap_agx_contrast = AGX_CONTRAST_RAIN if weather_rain else AGX_CONTRAST_DRY
+		if _world_env.camera_attributes is CameraAttributesPractical:
+			var ca := _world_env.camera_attributes as CameraAttributesPractical
+			ca.auto_exposure_enabled = false
+			ca.exposure_multiplier = 1.0
+
+		# Global Illumination (SDFGI + SSIL + Multi-Bounce SSAO)
 		env.sdfgi_enabled = layer_gi
 		env.ssil_enabled = layer_gi
 		env.ssao_enabled = layer_gi
@@ -299,15 +355,32 @@ func apply_environment_state() -> void:
 			env.ambient_light_sky_contribution = AMBIENT_SKY_CONTRIB_BASE
 			env.ambient_light_energy = AMBIENT_ENERGY_BASE
 
-		env.ssr_enabled = layer_ssr
+		# Screen Space Reflections (active in Rain Mode, clean matte tarmac in Sunny Mode)
+		env.ssr_enabled = weather_rain and layer_ssr
 		env.ssr_max_steps = 128
 		env.ssr_fade_in = 0.12
 		env.ssr_fade_out = 1.6
 		env.ssr_depth_tolerance = 0.25
-		env.volumetric_fog_enabled = false
-		env.glow_enabled = layer_post_processing
 
-		# Atmospheric mist deepens in rain while volumetric fog stays disabled.
+		# Restrained physically grounded HDR Glow / Bloom (inner halo focused)
+		env.glow_enabled = layer_bloom
+		env.glow_normalized = true
+		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
+		env.set("glow_levels/1", 0.25)
+		env.set("glow_levels/2", 0.90)
+		env.set("glow_levels/3", 0.45)
+		env.set("glow_levels/4", 0.12)
+		env.set("glow_levels/5", 0.0)
+		env.set("glow_levels/6", 0.0)
+		env.set("glow_levels/7", 0.0)
+		env.glow_hdr_scale = 2.0
+		env.glow_hdr_threshold = GLOW_THRESHOLD_RAIN if weather_rain else GLOW_THRESHOLD_DRY
+		env.glow_intensity = GLOW_INTENSITY_RAIN if weather_rain else GLOW_INTENSITY_DRY
+		env.glow_strength = GLOW_STRENGTH_RAIN if weather_rain else GLOW_STRENGTH_DRY
+		env.glow_bloom = GLOW_BLOOM_RAIN if weather_rain else GLOW_BLOOM_DRY
+
+		# Atmospheric depth fog (volumetric fog stays OFF)
+		env.volumetric_fog_enabled = false
 		env.fog_enabled = true
 		if weather_rain:
 			env.fog_light_color = Color(0.36, 0.41, 0.47, 1.0)
@@ -320,6 +393,13 @@ func apply_environment_state() -> void:
 		env.fog_aerial_perspective = 0.55
 		env.fog_sky_affect = 0.0
 
+	# Subtle corner vignette toggled cleanly with layer_bloom.
+	if _vignette_rect != null:
+		_vignette_rect.visible = layer_bloom
+		var vmat := _vignette_rect.material as ShaderMaterial
+		if vmat != null:
+			vmat.set_shader_parameter("vignette_strength", VIGNETTE_STRENGTH_RAIN if weather_rain else VIGNETTE_STRENGTH_DRY)
+
 	# Drive wet asphalt shader uniforms.
 	if asphalt_material != null:
 		asphalt_material.set_shader_parameter("track_wetness", wet)
@@ -328,7 +408,7 @@ func apply_environment_state() -> void:
 		asphalt_material.set_shader_parameter("ripple_strength", ripple_strength)
 		asphalt_material.set_shader_parameter("ripple_speed", ripple_speed)
 
-	# Dampen surrounding track surfaces & boost car lights in overcast rain.
+	# Dampen surrounding track surfaces & tune HDR car lights for AgX bloom.
 	if curb_red_material != null:
 		curb_red_material.albedo_color = Color(0.54, 0.09, 0.08, 1.0) if weather_rain else Color(0.76, 0.14, 0.12, 1.0)
 		curb_red_material.roughness = 0.38 if weather_rain else 1.0
@@ -356,9 +436,11 @@ func apply_environment_state() -> void:
 		terrain_material.roughness = 0.62 if weather_rain else 0.92
 		terrain_material.metallic_specular = 0.30 if weather_rain else 0.15
 	if headlight_material != null:
-		headlight_material.emission_energy_multiplier = 3.2 if weather_rain else 2.0
+		headlight_material.emission = HEADLIGHT_COLOR
+		headlight_material.emission_energy_multiplier = (HEADLIGHT_ENERGY_RAIN if weather_rain else HEADLIGHT_ENERGY_DRY) if layer_car_lights else 0.0
 	if taillight_material != null:
-		taillight_material.emission_energy_multiplier = 3.4 if weather_rain else 2.2
+		taillight_material.emission = TAILLIGHT_COLOR
+		taillight_material.emission_energy_multiplier = (TAILLIGHT_ENERGY_RAIN if weather_rain else TAILLIGHT_ENERGY_DRY) if layer_car_lights else 0.0
 
 	_sync_car_wetness()
 	_applying = false

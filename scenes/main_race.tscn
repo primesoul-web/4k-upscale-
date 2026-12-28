@@ -15,11 +15,23 @@
 [ext_resource type="Script" path="res://scripts/forest_builder.gd" id="13_forest"]
 [ext_resource type="Material" path="res://materials/volumetric_clouds_sky_mat.tres" id="14_skymat"]
 [ext_resource type="Script" path="res://scripts/rain_system.gd" id="15_rain"]
+[ext_resource type="Shader" path="res://shaders/lens_vignette.gdshader" id="16_vignette"]
 
 [sub_resource type="Sky" id="Sky_clouds"]
 sky_material = ExtResource("14_skymat")
 process_mode = 2
 radiance_size = 2
+
+[sub_resource type="CameraAttributesPractical" id="CameraAttributesPractical_locked"]
+auto_exposure_enabled = false
+exposure_multiplier = 1.0
+
+[sub_resource type="ShaderMaterial" id="ShaderMaterial_vignette"]
+shader = ExtResource("16_vignette")
+shader_parameter/vignette_strength = 0.24
+shader_parameter/vignette_radius = 0.56
+shader_parameter/vignette_softness = 0.62
+shader_parameter/vignette_color = Color(0.03, 0.04, 0.06, 1)
 
 [sub_resource type="Environment" id="Environment_baseline"]
 background_mode = 2
@@ -28,7 +40,9 @@ ambient_light_source = 3
 ambient_light_sky_contribution = 0.85
 ambient_light_energy = 0.72
 reflected_light_source = 2
-tonemap_mode = 2
+tonemap_mode = 4
+tonemap_exposure = 1.08
+tonemap_agx_contrast = 1.28
 sdfgi_enabled = true
 sdfgi_use_occlusion = true
 sdfgi_read_sky_light = true
@@ -55,7 +69,21 @@ ssr_max_steps = 128
 ssr_fade_in = 0.12
 ssr_fade_out = 1.6
 ssr_depth_tolerance = 0.25
-glow_enabled = false
+glow_enabled = true
+glow_levels/1 = 0.25
+glow_levels/2 = 0.9
+glow_levels/3 = 0.45
+glow_levels/4 = 0.12
+glow_levels/5 = 0.0
+glow_levels/6 = 0.0
+glow_levels/7 = 0.0
+glow_normalized = true
+glow_intensity = 0.48
+glow_strength = 0.92
+glow_bloom = 0.04
+glow_blend_mode = 1
+glow_hdr_threshold = 1.14
+glow_hdr_scale = 2.0
 fog_enabled = true
 fog_light_color = Color(0.36, 0.41, 0.47, 1)
 fog_sun_scatter = 0.06
@@ -74,7 +102,7 @@ size = Vector2(2200, 2200)
 [sub_resource type="Curve3D" id="Curve3D_track"]
 bake_interval = 0.5
 _data = {
-"points": PackedVector3Array(0.0000, 0.0000, 42.0000, 0.0000, 0.0000, -45.0000, 0.0000, 0.1800, 140.0000, 0.0000, 0.0000, 45.0000, 0.0000, 0.0000, -65.0000, 0.0000, 0.1800, 0.0000, 0.0000, 0.0000, 65.0000, 0.0000, 0.0000, -60.0000, 0.0000, 0.2500, -220.0000, -36.6667, -0.8917, 29.1667, 36.6667, 0.8917, -29.1667, 70.0000, 2.4000, -355.000, -49.1667, -1.0667, -5.8333, 49.1667, 1.0667, 5.8333, 220.0000, 5.6000, -395.000, -29.1667, -0.6667, -36.6667, 29.1667, 0.6667, 36.6667, 365.0000, 8.8000, -320.0000, 11.6667, 0.1000, -41.6667, -11.6667, -0.1000, 41.6667, 395.0000, 9.6000, -175.0000, 2.5000, 0.7000, -41.6667, -2.5000, -0.7000, 41.6667, 295.0000, 8.2000, -70.0000, -15.8333, 0.9000, -52.5000, 15.8333, -0.9000, 52.5000, 380.0000, 5.4000, 75.0000, 14.1667, 0.7167, -46.6667, -14.1667, -0.7167, 46.6667, 390.0000, 2.8000, 245.0000, 40.8333, 0.4083, -15.0000, -40.8333, -0.4083, 15.0000, 295.0000, 1.1000, 355.0000, 43.3333, 0.1500, 15.0000, -43.3333, -0.1500, -15.0000, 145.0000, 0.3500, 335.0000, 24.1667, 0.0283, 32.5000, -24.1667, -0.0283, -32.5000, 35.0000, 0.2000, 265.0000, 0.0000, 0.0000, 42.0000, 0.0000, 0.0000, -45.0000, 0.0000, 0.1800, 140.0000),
+"points": PackedVector3Array(0.0000, 0.0000, 42.0000, 0.0000, 0.0000, -45.0000, 0.0000, 0.1800, 140.0000, 0.0000, 0.0000, 45.0000, 0.0000, 0.0000, -65.0000, 0.0000, 0.1800, 0.0000, 0.0000, 0.0000, 65.0000, 0.0000, 0.0000, -60.0000, 0.0000, 0.2500, -220.0000, -36.6667, -0.8917, 29.1667, 36.6667, 0.8917, -29.1667, 70.0000, 2.4000, -355.000, -49.1667, -1.0667, -5.8333, 49.1667, 1.0667, 5.8333, 220.0000, 5.6000, -395.000, -29.1667, -0.6667, -36.6667, 29.1667, 0.6667, 36.6667, 365.0000, 8.8000, -320.0000, 11.6667, 0.1000, -41.6667, -11.6667, -0.1000, 41.6667, 395.0000, 9.6000, -175.000, 2.5000, 0.7000, -41.6667, -2.5000, -0.7000, 41.6667, 295.0000, 8.2000, -70.0000, -15.8333, 0.9000, -52.5000, 15.8333, -0.9000, 52.5000, 380.0000, 5.4000, 75.0000, 14.1667, 0.7167, -46.6667, -14.1667, -0.7167, 46.6667, 390.0000, 2.8000, 245.000, 40.8333, 0.4083, -15.0000, -40.8333, -0.4083, 15.0000, 295.0000, 1.1000, 355.000, 43.3333, 0.1500, 15.0000, -43.3333, -0.1500, -15.0000, 145.0000, 0.3500, 335.000, 24.1667, 0.0283, 32.5000, -24.1667, -0.0283, -32.5000, 35.0000, 0.2000, 265.000, 0.0000, 0.0000, 42.0000, 0.0000, 0.0000, -45.0000, 0.0000, 0.1800, 140.0000),
 "tilts": PackedFloat32Array(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0)
 }
 point_count = 14
@@ -96,6 +124,9 @@ layer_shadows = true
 layer_gi = true
 layer_particles = true
 layer_particles_spray = true
+layer_car_lights = true
+layer_bloom = true
+layer_post_processing = true
 
 [node name="SunLight" type="DirectionalLight3D" parent="."]
 transform = Transform3D(0.469472, 0.359127, -0.806613, 0.000000, 0.913545, 0.406737, 0.882948, -0.190951, 0.428884, 0, 50, 0)
@@ -118,6 +149,7 @@ directional_shadow_pancake_size = 20.0
 
 [node name="WorldEnv" type="WorldEnvironment" parent="."]
 environment = SubResource("Environment_baseline")
+camera_attributes = SubResource("CameraAttributesPractical_locked")
 
 [node name="ReflectionProbes" type="Node3D" parent="."]
 
@@ -203,7 +235,20 @@ transform = Transform3D(0.999212, -0.00267486, 0.039604, 0, 0.997727, 0.0673851,
 fov = 58.0
 far = 4000.0
 
+[node name="LensFinishLayer" type="CanvasLayer" parent="."]
+layer = 0
+
+[node name="VignetteRect" type="ColorRect" parent="LensFinishLayer"]
+material = SubResource("ShaderMaterial_vignette")
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
 [node name="HUD" type="CanvasLayer" parent="."]
+layer = 1
 script = ExtResource("12_hud")
 race_manager_path = NodePath("../RaceManager")
 camera_rig_path = NodePath("../ChaseCameraRig")
@@ -212,7 +257,7 @@ env_ctrl_path = NodePath("..")
 [node name="Panel" type="PanelContainer" parent="HUD"]
 offset_left = 14.0
 offset_top = 14.0
-offset_right = 680.0
+offset_right = 700.0
 offset_bottom = 66.0
 theme_override_styles/panel = SubResource("StyleBoxFlat_hud")
 
