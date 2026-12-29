@@ -47,6 +47,13 @@ var _start_line_s: float = 0.0
 var _rng := RandomNumberGenerator.new()
 var _spray_wetness: float = 1.0
 var _particles_enabled: bool = true
+var max_active_spray_lights: int = 3
+var particle_density_scale: float = 1.0
+var asphalt_fallback_material: ShaderMaterial = null
+var _use_asphalt_fallback: bool = false
+var _car_dist_sq: PackedFloat32Array = PackedFloat32Array()
+var _car_rank_buf: PackedInt32Array = PackedInt32Array()
+var _car_light_allowed: PackedByteArray = PackedByteArray()
 
 
 func _ready() -> void:
@@ -71,8 +78,31 @@ func set_particles_context(wetness: float, enabled: bool) -> void:
 	var cam_pos: Vector3 = cam.global_position if cam != null else Vector3(2.2, 3.8, 49.0)
 	for i in range(cars.size()):
 		cars[i].set_particles_enabled(enabled)
-		var spd: float = float(car_states[i]["speed"]) if i < car_states.size() else 0.0
-		cars[i].update_spray(spd, _spray_wetness if enabled else 0.0, cam_pos)
+	_refresh_closest_lights_and_spray(cam_pos)
+
+
+func set_optimization_budget(max_lights: int, density_scale: float, disable_prox_fade: bool) -> void:
+	max_active_spray_lights = max_lights
+	particle_density_scale = clampf(density_scale, 0.25, 1.0)
+	for car in cars:
+		if car != null and car.has_method("set_compat_particle_mode"):
+			car.call("set_compat_particle_mode", disable_prox_fade)
+	var vp := get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if vp != null else null
+	var cam_pos: Vector3 = cam.global_position if cam != null else Vector3(2.2, 3.8, 49.0)
+	_refresh_closest_lights_and_spray(cam_pos)
+
+
+func set_asphalt_fallback(mat: ShaderMaterial, enabled: bool) -> void:
+	asphalt_fallback_material = mat
+	_use_asphalt_fallback = enabled
+	if mat != null:
+		mat.set_shader_parameter("compat_reflection_fallback", enabled)
+		if not enabled:
+			mat.set_shader_parameter("tail_glow_0", Vector4.ZERO)
+			mat.set_shader_parameter("tail_glow_1", Vector4.ZERO)
+			mat.set_shader_parameter("tail_glow_2", Vector4.ZERO)
+			mat.set_shader_parameter("tail_glow_3", Vector4.ZERO)
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -140,6 +170,8 @@ func _build_deterministic_configs() -> void:
 		car_configs.append(cfg)
 
 
+const TAIL_GLOW_NAMES := ["tail_glow_0", "tail_glow_1", "tail_glow_2", "tail_glow_3"]
+
 func reset_race() -> void:
 	if track_builder == null or not track_builder.is_built():
 		return
@@ -165,6 +197,10 @@ func reset_race() -> void:
 		cars[i].reset_visuals()
 		_apply_car_transform(i)
 
+	var vp := get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if vp != null else null
+	var cam_pos: Vector3 = cam.global_position if cam != null else Vector3(2.2, 3.8, 49.0)
+	_refresh_closest_lights_and_spray(cam_pos)
 	race_reset.emit(race_seed)
 
 
@@ -298,11 +334,53 @@ func step_simulation(delta: float) -> void:
 		st["steer_angle"] = steer_angle
 
 		cars[i].update_wheels(speed, steer_angle, delta)
-		var vp := get_viewport()
-		var cam: Camera3D = vp.get_camera_3d() if vp != null else null
-		var cam_pos: Vector3 = cam.global_position if cam != null else Vector3(2.2, 3.8, 49.0)
-		cars[i].update_spray(speed, _spray_wetness if _particles_enabled else 0.0, cam_pos)
 		_apply_car_transform(i)
+
+	var vp := get_viewport()
+	var cam: Camera3D = vp.get_camera_3d() if vp != null else null
+	var cam_pos: Vector3 = cam.global_position if cam != null else Vector3(2.2, 3.8, 49.0)
+	_refresh_closest_lights_and_spray(cam_pos)
+
+
+func _refresh_closest_lights_and_spray(cam_pos: Vector3) -> void:
+	var n: int = cars.size()
+	if n == 0:
+		return
+	if _car_dist_sq.size() != n:
+		_car_dist_sq.resize(n)
+		_car_rank_buf.resize(n)
+		_car_light_allowed.resize(n)
+	for i in range(n):
+		_car_dist_sq[i] = cars[i].global_position.distance_squared_to(cam_pos)
+		_car_rank_buf[i] = i
+		_car_light_allowed[i] = 0
+	# Tiny insertion sort on 8 cars: zero heap allocations per frame.
+	for a in range(1, n):
+		var key_idx: int = _car_rank_buf[a]
+		var key_d: float = _car_dist_sq[key_idx]
+		var b: int = a - 1
+		while b >= 0 and _car_dist_sq[_car_rank_buf[b]] > key_d:
+			_car_rank_buf[b + 1] = _car_rank_buf[b]
+			b -= 1
+		_car_rank_buf[b + 1] = key_idx
+
+	var allow_n: int = mini(n, maxi(0, max_active_spray_lights))
+	for k in range(allow_n):
+		_car_light_allowed[_car_rank_buf[k]] = 1
+
+	var eff_wet: float = _spray_wetness if _particles_enabled else 0.0
+	for i in range(n):
+		var spd: float = float(car_states[i]["speed"]) if i < car_states.size() else 0.0
+		cars[i].update_spray(spd, eff_wet, cam_pos, _car_light_allowed[i] == 1, particle_density_scale)
+
+	if _use_asphalt_fallback and asphalt_fallback_material != null:
+		for k in range(4):
+			if k < n:
+				var ci: int = _car_rank_buf[k]
+				var p: Vector3 = cars[ci].rear_wing_mist.global_position if cars[ci].rear_wing_mist != null else cars[ci].global_position
+				asphalt_fallback_material.set_shader_parameter(TAIL_GLOW_NAMES[k], Vector4(p.x, p.y, p.z, 1.0))
+			else:
+				asphalt_fallback_material.set_shader_parameter(TAIL_GLOW_NAMES[k], Vector4.ZERO)
 
 
 func _apply_car_transform(i: int) -> void:

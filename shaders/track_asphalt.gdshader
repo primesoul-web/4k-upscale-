@@ -25,6 +25,15 @@ uniform float puddle_scale = 0.085;
 uniform float ripple_strength : hint_range(0.0, 2.0) = 0.65;
 uniform float ripple_speed : hint_range(0.0, 5.0) = 1.6;
 
+// Lightweight analytical wet reflection fallback when running without Forward+ SSR (OpenGL3 / PERFORMANCE).
+uniform bool compat_reflection_fallback = false;
+uniform vec3 fallback_sky_zenith : source_color = vec3(0.18, 0.22, 0.28);
+uniform vec3 fallback_sky_horizon : source_color = vec3(0.32, 0.37, 0.44);
+uniform vec4 tail_glow_0 = vec4(0.0);
+uniform vec4 tail_glow_1 = vec4(0.0);
+uniform vec4 tail_glow_2 = vec4(0.0);
+uniform vec4 tail_glow_3 = vec4(0.0);
+
 varying vec3 world_pos;
 
 
@@ -173,4 +182,36 @@ void fragment() {
 	SPECULAR = spec;
 	NORMAL_MAP = n_final * 0.5 + 0.5;
 	NORMAL_MAP_DEPTH = 1.0;
+
+	if (compat_reflection_fallback && wetness > 0.05) {
+		// Cheap analytical Fresnel sky reflection + stretched crimson taillight sheen for OpenGL3/No-SSR.
+		float ndv = max(dot(normalize(NORMAL), normalize(VIEW)), 0.0);
+		float fres = mix(0.06, 0.85, pow(1.0 - ndv, 3.6));
+		vec3 refl_view = reflect(-normalize(VIEW), normalize(NORMAL));
+		vec3 refl_world = normalize((INV_VIEW_MATRIX * vec4(refl_view, 0.0)).xyz + vec3(n_final.x * 0.14, 0.0, n_final.y * 0.14));
+		vec3 sky_refl = mix(fallback_sky_horizon, fallback_sky_zenith, clamp(refl_world.y * 1.4, 0.0, 1.0));
+		float puddle_sheen = mix(0.22, 1.0, puddle_mask) * wetness;
+		vec3 em = sky_refl * fres * puddle_sheen * 0.85;
+
+		vec4 tg[4];
+		tg[0] = tail_glow_0;
+		tg[1] = tail_glow_1;
+		tg[2] = tail_glow_2;
+		tg[3] = tail_glow_3;
+		float red_sum = 0.0;
+		for (int i = 0; i < 4; i++) {
+			if (tg[i].w > 0.001) {
+				vec2 d = world_pos.xz - tg[i].xz;
+				// Stretch reflection behind the rear bumper along the track straight.
+				float z_off = d.y;
+				if (z_off > -0.4 && z_off < 11.5) {
+					float rx = d.x / (0.95 + max(0.0, z_off) * 0.09);
+					float rz = (z_off - 1.4) / 3.6;
+					red_sum += exp(-(rx * rx * 1.8 + rz * rz * 0.95)) * tg[i].w;
+				}
+			}
+		}
+		em += vec3(1.0, 0.04, 0.08) * red_sum * 0.65 * mix(0.28, 0.95, puddle_mask) * (0.45 + 0.55 * fres) * wetness;
+		EMISSION = em;
+	}
 }

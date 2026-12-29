@@ -9,26 +9,27 @@ Complete 10-layer real-time racing prototype in **Godot 4.8 Forward+** with firs
 - `scenes/car_base.tscn` — Reusable race car (`CarRoot`, instanced `race_car.glb`, 9 `Marker3D` anchors for spray/lights/wake, plus shadowless crimson `RearSprayLight` `OmniLight3D`).
 - `scripts/track_builder.gd` — Procedural `ArrayMesh` generator along `TrackPath` (`Path3D`/`Curve3D`) with road, alternating red/white curbs, runoff shoulders, barriers, embankment skirts (`GI_MODE_STATIC`), `StaticBody3D` trimesh collisions, and cached spline speed profile.
 - `scripts/car_controller.gd` — PBR livery assignment (`metallic = 0.42` flake clearcoat / `0.0` solid gloss), `set_rain_wetness()` clearcoat tightening, `set_rear_spray_light()` sync, `GI_MODE_DYNAMIC` on all moving car meshes, wheel/caliper animation, and backlight-scattering `WheelSpray_FL/FR/RL/RR` + rear droplet + `RearWingMist` `GPUParticles3D` emitters driven by speed × wetness.
-- `scripts/rain_system.gd` — Camera-tracking falling rain streaks (`2,600` velocity-aligned `GPUParticles3D`) and road-height ground raindrop splashes (`560` particles) with `preprocess` enabled so rain reads mid-air at `t=0.00s`.
-- `scripts/race_manager.gd` — 8-car deterministic spline-following AI loop with fixed RNG seed (`42069`), per-car racing lines/speed/braking curves, replay reset, optional Car 0 player control, and speed-reactive spray updates.
+- `scripts/rain_system.gd` — Camera-tracking falling rain streaks (`950` velocity-aligned `GPUParticles3D`) and road-height ground raindrop splashes (`200` particles, `proximity_fade=false`) with `preprocess` and density scaling.
+- `scripts/race_manager.gd` — 8-car deterministic spline-following AI loop with fixed RNG seed (`42069`), zero-allocation closest-N `RearSprayLight` budget (`3` HIGH / `2` PERF / `8` ULTRA), 4-car analytical fallback tail-glow updates, replay reset, and optional Car 0 player control.
 - `scripts/race_camera_rig.gd` — Low chase/broadcast `Camera3D` rig behind the pack with replay snap and camera toggle.
-- `scripts/race_environment_controller.gd` — Full 10-layer preset manager with dual `Rain Mode` / `Sunny Mode` parity (`AgX` + locked exposure, dual HDR Bloom profiles, crimson-ruby taillights + `RearSprayLight` energy, clouds, shadows, GI, wet asphalt/SSR, `58` GPU particle emitters, `ReflectionProbe` refresh, vignette), universal `[V]` toggle, `[W]` (AI mode), and `--rain=0/1` CLI flag.
-- `scripts/forest_builder.gd` — Deterministic 23,000-tree spatially chunked (`8×8`) `MultiMeshInstance3D` generator with spatial-hash track clearance (`>= 14.21 m` shrubs / `18.5 m` tall trees beyond `9.7 m` outer barrier), paired hero (`0–220 m`, shadow-casting, `GI_MODE_STATIC`) / 10-tri impostor LOD (no shadows, `GI_MODE_DISABLED`) distance swapping, per-instance botanical color tints, and zero physics bodies.
-- `scripts/race_hud.gd` — Minimal toggleable corner status overlay (`RAIN BLOOM (23K TREES)` / `SUNNY BLOOM (23K TREES)`).
-- `scripts/screenshot_helper.gd` — CLI fixed-camera screenshot hook with dt-locked live particle roll-in, `speed_scale=0.0` freeze during `20`-frame GI/SSR warm-up convergence, and `RenderingServer` draw-call/primitive/frame-time telemetry.
-- `materials/` — PBR + normal-mapped car/track materials (`asphalt_normal.tres`, `tree_foliage_mat.tres`, `tree_bark_mat.tres`, `volumetric_clouds_sky_mat.tres`, `car_paint_pbr` at `metallic = 0.42`, satin `carbon_fiber_pbr`, ruby HDR `taillight_pbr` / `headlight_pbr`, etc.) plus original `*_flat.tres` placeholders.
+- `scripts/race_environment_controller.gd` — Full 10-layer preset manager with dual `Rain Mode` / `Sunny Mode` parity and runtime `[Q]` Quality cycling (`ULTRA` / `HIGH` / `PERFORMANCE`), `FSR 2.2` / bilinear resolution scaling, shadow atlas & filter scaling, half-res/parallax clouds, `SDFGI`/`SSAO`/`SSIL`/`SSR` toggles, and OpenGL3 Compatibility fallback.
+- `scripts/forest_builder.gd` — Deterministic 23,000-tree hybrid layout: `12` compact spline-segmented trackside Hero bands (`<= 40 m`, `0..135 m`, shadow-casting strictly `<= 38 m` = `7,017` trees, `GI_MODE_DISABLED`) + `4×4` spatial chunks of wind-free shadowless `_DeepLOD` impostors (`0..750 m`, zero physics bodies, `min_clearance = 14.21 m`).
+- `scripts/race_hud.gd` — Toggleable corner overlay with live FPS/ms readout, renderer (`Vulkan`/`OpenGL3`), active quality preset, seed, and keybind hints.
+- `scripts/screenshot_helper.gd` — CLI fixed-camera screenshot hook with dt-locked live particle roll-in, `speed_scale=0.0` freeze during `20`-frame GI/SSR warm-up convergence, and `RenderingServer` telemetry.
+- `materials/` — PBR + normal-mapped car/track materials, `tree_foliage_lod_mat.tres` / `tree_bark_lod_mat.tres` (wind disabled), `volumetric_clouds_sky_mat.tres` (`cloud_noise_rgba.png`), `car_paint_pbr` (`metallic = 0.42`), satin `carbon_fiber_pbr`, ruby HDR `taillight_pbr` / `headlight_pbr`, and `*_flat.tres`.
 - `assets/models/race_car.glb` — Low-to-mid-poly GT/Formula hybrid race car (`7,408` tris, `2.004 × 4.740 × 1.126 m`) generated by Blender 4.0.2 (`+Y` up, nose `-Z`, origin at ground level between wheels).
 - `assets/models/trees/` — 4 European circuit tree GLB variants (`tree_pine_tall`, `tree_spruce_mid`, `tree_broadleaf`, `tree_understory`) built from layered alpha-scissor foliage card clusters + matching 10-tri crossed silhouette `*_lod.glb` impostors, with radial smoothed crown normals and UVs.
-- `assets/textures/` — Seamless procedural sRGB Albedo (including RGBA `tree_foliage_albedo.png`, `spray_mist_soft.png`, `rain_streak.png`, `splash_droplet.png`), linear Roughness, and OpenGL (`+Y` green) RGTC mipmapped normal maps.
+- `assets/textures/` — Seamless procedural sRGB Albedo (including RGBA `tree_foliage_albedo.png`, `spray_mist_soft.png`, `rain_streak.png`, `splash_droplet.png`), linear Roughness, OpenGL (`+Y` green) RGTC normal maps, and seamless `128×128` RGBA `cloud_noise_rgba.png`.
 - `tools/generate_race_car.py` — Blender `bpy` generator producing `race_car.glb`.
 - `tools/generate_trees.py` — Blender `bpy` generator producing all 4 alpha-scissor foliage-card hero trees and 4 crossed impostor LODs.
 - `tools/generate_pbr_textures.py` — Pure `numpy` + stdlib PNG generator for PBR albedo/roughness maps.
 - `tools/generate_normal_maps.py` — Pure `numpy` + stdlib PNG generator for OpenGL (`+Y` green) tangent-space normal maps.
 - `tools/generate_tree_textures.py` — Pure `numpy` + stdlib PNG generator for bark albedo/normal and 512×512 RGBA alpha-cutout foliage cards.
 - `tools/generate_particle_textures.py` — Pure `numpy` + stdlib PNG generator for zero-border soft spray mist, tapered rain streaks, and organic splash droplet specks.
-- `shaders/volumetric_clouds_sky.gdshader` — `shader_type sky;` Rayleigh/Mie atmospheric sky + raymarched 3D volumetric cumulus cloud slab (`18` primary + `3` light-march steps, jittered, silver-lining HG phase, horizon fade, wind drift).
-- `shaders/track_asphalt.gdshader` — Layered macro + distance-faded fine asphalt normal shader (RNM blend) with Step 8 world-XZ puddles, wet-slate darkening (`29%` damp / `39%` puddle), mirror roughness (`0.25` damp / `0.032` puddle), normal flattening, and deterministic concentric raindrop ripples.
-- `shaders/tree_foliage.gdshader` / `shaders/tree_bark.gdshader` — Alpha-scissor cutout foliage (`ALPHA_SCISSOR_THRESHOLD = 0.44`), per-instance `COLOR.rgb` tint, height-weighted wind sway keyed by `MODEL_MATRIX[3].xyz`, matte roughness, and subtle canopy backlight (`0.18`).
+- `tools/generate_cloud_noise.py` — Pure Python + Pillow generator for seamless `128×128` RGBA volumetric cloud noise (`FBM`, inverted `Worley`, detail erosion, wispy secondary layer).
+- `shaders/volumetric_clouds_sky.gdshader` — `shader_type sky;` with `use_half_res_pass`, fast analytical `AT_CUBEMAP_PASS`, hardware-textured slab raymarch (`HIGH`/`ULTRA`), and 2-layer `fast_clouds` parallax mode (`PERFORMANCE`/OpenGL3).
+- `shaders/track_asphalt.gdshader` — Layered macro + distance-faded fine asphalt normal shader (RNM blend) with world-XZ puddles, wet-slate darkening (`29%` damp / `39%` puddle), mirror roughness (`0.25` / `0.032`), raindrop ripples, and analytical wet-puddle sky/4-car crimson taillight glow fallback when SSR is off.
+- `shaders/tree_foliage.gdshader` / `shaders/tree_bark.gdshader` — Alpha-scissor cutout foliage (`0.44`), per-instance `COLOR.rgb` tint, `enable_wind`-guarded vertex sway (disabled on all LOD impostors), matte roughness, and subtle canopy backlight (`0.18`).
 - `shaders/lens_vignette.gdshader` — Zero-blur, zero-chromatic-aberration corner vignette behind the HUD (`0.11` Rain / `0.04` Sunny, toggled with `layer_bloom`).
 - `screenshots/` — Complete milestone sequence (`01`–`26`; fixed `GRID` pose: `Vector3(2.2, 3.8, 49.0)` → `Vector3(0.5, 0.9, 6.0)`, FOV `58°`, plus closer `CHASE` shots at `t = 2.00s`).
 
@@ -36,8 +37,9 @@ Complete 10-layer real-time racing prototype in **Godot 4.8 Forward+** with firs
 
 - **Perimeter**: `2054.71 m` closed loop (`12.0 m` road width, `1.2 m` red/white curbs, `1.9 m` runoff shoulders, `0.6 m × 0.90 m` outer barriers).
 - **Elevation**: `0.18 m` (main start/finish straight) to `9.62 m` (back ridge S-curves), max grade ~`2.15%`.
-- **Terrain & Forest**: `2200 m × 2200 m` ground plane surrounded by `23,000` instanced European forest trees (`0` tree collision bodies, `min_clearance = 14.21 m`).
-- **Final `llvmpipe` Telemetry**: Rain `GRID` `708` dc / `132.3 ms`, Rain `CHASE` `724` dc / `120.2 ms`; Sunny `GRID` `704` dc / `135.4 ms`, Sunny `CHASE` `660` dc / `137.4 ms`.
+- **Terrain & Forest**: `2200 m × 2200 m` ground plane surrounded by `23,000` instanced European forest trees (`7,017` shadow-casting `<= 38 m`, `0` tree collision bodies, `min_clearance = 14.21 m`).
+- **Optimized Wall-Clock `llvmpipe` Benchmark (`CHASE t=2.00s`, 10-frame mean)**: Vulkan `ULTRA` `1698.5 ms` (`0.59 FPS`), Vulkan `HIGH` `1157.6 ms` (`0.86 FPS`, `-32%`), Vulkan `PERFORMANCE` `796.6 ms` (`1.26 FPS`, `-53%`), OpenGL3 `PERFORMANCE` `331.8 ms` (`3.01 FPS`, `-80%` / `5.12×` faster).
+- **Optimized `HIGH` Capture Telemetry**: Rain `GRID` `500` dc / `371,088` prims (`MAE 7.60`), Rain `CHASE` `534` dc / `354,464` prims (`MAE 11.77`); Sunny `GRID` `496` dc / `368,790` prims (`MAE 8.59`), Sunny `CHASE` `470` dc / `348,854` prims (`MAE 9.98`).
 
 ## Controls
 
@@ -45,7 +47,8 @@ Complete 10-layer real-time racing prototype in **Godot 4.8 Forward+** with firs
 - `P` — Toggle player control on Car 0 (`WASD` or `Arrow Keys`).
 - `C` — Toggle between `CHASE` (pack broadcast rig) and `GRID` (static reference camera).
 - `V` — Toggle **Sunny Mode / Rain Mode** anytime (works in both AI Pack and Player driving modes; `W` also toggles in AI mode, and `--rain=0|1` overrides at launch).
-- `H` — Show/hide the corner HUD.
+- `Q` — Cycle Quality Preset (`ULTRA` / `HIGH` / `PERFORMANCE`; `--quality=ultra|high|performance` overrides at launch).
+- `H` — Show/hide the corner HUD (live FPS/ms, renderer, preset, seed).
 - `F11` / `Alt+Enter` — Toggle fullscreen / windowed mode (`1280×720` resizable, `canvas_items` expand).
 - `Esc` — Quit cleanly.
 
@@ -57,7 +60,7 @@ Export a self-contained single-executable release build (`dist/` is gitignored; 
 godot4 --headless --export-release "Windows Desktop" dist/windows/RacingDemo.exe
 ```
 
-For Windows PCs without Vulkan 1.2+ support, launch via `Play_Compatibility_OpenGL3.bat` (`--rendering-driver opengl3`); `RaceEnvironmentController` automatically disables Forward+-only features (`SDFGI`, `SSIL`, `SSAO`, `SSR`, contact shadows, and `ReflectionProbe` capture) with zero runtime errors.
+For Windows PCs without Vulkan 1.2+ support, launch via `Play_Compatibility_OpenGL3.bat` (`--rendering-driver opengl3`); `RaceEnvironmentController` auto-selects `PERFORMANCE` mode with fast parallax clouds, analytical wet-puddle reflections, and zero runtime errors.
 
 ## Car Model (`race_car.glb` inside `car_base.tscn`)
 
@@ -98,10 +101,10 @@ blender --background --python tools/generate_trees.py -- --output-dir assets/mod
 20. `screenshots/20_ssr_rain_chase_t2s.png` — Closer `CHASE` pose at `t = 2.00s` (`659` draw calls, `384,968` prims, `124.6 ms`).
 21. `screenshots/21_particles_grid.png` — Step 9 Particle System (slanted rain streaks + road splashes, clean parked cars, preserved SSR puddles; `GRID`, `t = 0.00s`, `707` draw calls, `427,794` prims, `142.4 ms`).
 22. `screenshots/22_particles_chase_t2s.png` — Closer `CHASE` pose at `t = 2.00s` (`723` draw calls, `396,316` prims, `148.3 ms`, rooster-tail spray plumes, hanging wake mist, rear droplet arcs, and rain streaks).
-23. `screenshots/23_bloom_rain_grid.png` — Final Rain Bloom (`AgX` `1.21`, racing-crimson taillights `5.4`, parked `RearSprayLight` idle `0.35`, wet slate puddles, `[F11]`/`[Esc]` HUD; `GRID`, `t = 0.00s`, `708` dc, `428,842` prims, `132.3 ms`).
-24. `screenshots/24_bloom_rain_chase_t2s.png` — Final Rain Bloom (`CHASE`, `t = 2.00s`, `724` dc, `397,364` prims, `120.2 ms`, speed-ramped `1.55` deep crimson `RearSprayLight`-lit rooster-tail spray & wake mist, satin carbon).
-25. `screenshots/25_bloom_sunny_grid.png` — Final Sunny Bloom (`AgX` `1.16`, ambient `0.42`, `metallic = 0.42` purple/teal/blue liveries, deep red taillights `1.25`, open sunlit shadows, `0.00%` sky clip; `GRID`, `t = 0.00s`, `704` dc, `422,524` prims, `135.4 ms`).
-26. `screenshots/26_bloom_sunny_chase_t2s.png` — Final Sunny Bloom (`CHASE`, `t = 2.00s`, `660` dc, `385,030` prims, `137.4 ms`, deep red lenses, non-clipping Car 5 deck, satin carbon, zero particles).
+23. `screenshots/23_bloom_rain_grid.png` — Optimized `HIGH` Rain Bloom (half-res texture clouds, `FSR2 0.77×`, 12-seg hero pines + `4×4` DeepLODs, `7,017` shadow trees, `950` rain streaks, `3` closest spray lights; `GRID`, `t = 0.00s`, `500` dc, `371,088` prims, `MAE 7.60` vs `2e28b26`).
+24. `screenshots/24_bloom_rain_chase_t2s.png` — Optimized `HIGH` Rain Bloom (`CHASE`, `t = 2.00s`, `534` dc, `354,464` prims, `52`-step SSR, `3` closest speed-ramped crimson spray lights + tinted wake mist, `MAE 11.77` vs `2e28b26`).
+25. `screenshots/25_bloom_sunny_grid.png` — Optimized `HIGH` Sunny Bloom (half-res texture clouds, `2048`/`115 m` shadows, half-size `SSAO`/`SSIL`, `SDFGI 0.35 m`, deep red taillights, crisp hero pines; `GRID`, `t = 0.00s`, `496` dc, `368,790` prims, `MAE 8.59` vs `2e28b26`).
+26. `screenshots/26_bloom_sunny_chase_t2s.png` — Optimized `HIGH` Sunny Bloom (`CHASE`, `t = 2.00s`, `470` dc, `348,854` prims, `FSR2 0.77×`, crisp non-clipping Car 5 deck, zero particles, `MAE 9.98` vs `2e28b26`).
 
 To recapture:
 

@@ -331,6 +331,8 @@ func _create_mesh_instance(mesh_name: String, mesh: Mesh, material: Material = n
 	mi.name = mesh_name
 	mi.mesh = mesh
 	mi.gi_mode = GeometryInstance3D.GI_MODE_STATIC
+	if mesh_name in ["RoadMesh", "StartFinishLine", "CurbsRedMesh", "CurbsWhiteMesh"]:
+		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	if material != null:
 		mi.material_override = material
 	_generated_root.add_child(mi)

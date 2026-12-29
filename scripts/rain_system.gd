@@ -1,12 +1,13 @@
 class_name RainSystem
 extends Node3D
 ## Camera-tracking falling rain streaks (System A) and ground-level road raindrop splashes (System D).
-## Both use GPUParticles3D with cast_shadow=OFF, depth_draw=DISABLED, and generous visibility_aabb.
+## Optimized for low fill-rate: 950 tapered streaks in a tight camera-front box and 200 splashes
+## with proximity_fade disabled on small particles (zero depth-buffer copy overhead).
 
 @export var track_builder_path: NodePath = NodePath("../TrackSystem")
 @export var follow_smooth: float = 16.0
-@export var rain_amount: int = 2600
-@export var splash_amount: int = 560
+@export var rain_amount: int = 950
+@export var splash_amount: int = 200
 
 const RAIN_TEX: Texture2D = preload("res://assets/textures/rain_streak.png")
 const SPLASH_TEX: Texture2D = preload("res://assets/textures/splash_droplet.png")
@@ -15,6 +16,7 @@ var rain_particles: GPUParticles3D
 var splash_particles: GPUParticles3D
 var _track_builder: TrackBuilder
 var _active: bool = true
+var _density_scale: float = 1.0
 var _has_snapped: bool = false
 
 
@@ -30,18 +32,18 @@ func _build_rain_emitter() -> void:
 	rain_particles = GPUParticles3D.new()
 	rain_particles.name = "RainStreaks"
 	rain_particles.amount = rain_amount
-	rain_particles.lifetime = 0.85
-	rain_particles.preprocess = 1.5
+	rain_particles.lifetime = 0.80
+	rain_particles.preprocess = 1.4
 	rain_particles.fixed_fps = 30
 	rain_particles.local_coords = false
 	rain_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	rain_particles.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
 	rain_particles.transform_align = GPUParticles3D.TRANSFORM_ALIGN_Z_BILLBOARD_Y_TO_VELOCITY
-	rain_particles.visibility_aabb = AABB(Vector3(-48.0, -24.0, -72.0), Vector3(96.0, 52.0, 144.0))
+	rain_particles.visibility_aabb = AABB(Vector3(-42.0, -22.0, -64.0), Vector3(84.0, 48.0, 128.0))
 
 	var ppm := ParticleProcessMaterial.new()
 	ppm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	ppm.emission_box_extents = Vector3(17.5, 10.5, 24.0)
+	ppm.emission_box_extents = Vector3(14.5, 9.5, 19.0)
 	ppm.direction = Vector3(0.16, -1.0, 0.08).normalized()
 	ppm.spread = 3.0
 	ppm.initial_velocity_min = 24.0
@@ -58,14 +60,14 @@ func _build_rain_emitter() -> void:
 	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	mat.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	mat.albedo_color = Color(0.92, 0.96, 1.0, 0.48)
+	mat.albedo_color = Color(0.92, 0.96, 1.0, 0.54)
 	mat.albedo_texture = RAIN_TEX
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.25
 	mat.metallic_specular = 0.35
 
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.056, 1.95)
+	quad.size = Vector2(0.075, 2.05)
 	quad.material = mat
 	rain_particles.draw_pass_1 = quad
 	add_child(rain_particles)
@@ -81,11 +83,11 @@ func _build_splash_emitter() -> void:
 	splash_particles.local_coords = false
 	splash_particles.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	splash_particles.gi_mode = GeometryInstance3D.GI_MODE_DISABLED
-	splash_particles.visibility_aabb = AABB(Vector3(-36.0, -4.0, -64.0), Vector3(72.0, 12.0, 128.0))
+	splash_particles.visibility_aabb = AABB(Vector3(-32.0, -4.0, -56.0), Vector3(64.0, 12.0, 112.0))
 
 	var ppm := ParticleProcessMaterial.new()
 	ppm.emission_shape = ParticleProcessMaterial.EMISSION_SHAPE_BOX
-	ppm.emission_box_extents = Vector3(6.8, 0.02, 24.0)
+	ppm.emission_box_extents = Vector3(6.4, 0.02, 20.0)
 	ppm.direction = Vector3(0.0, 1.0, 0.0)
 	ppm.spread = 32.0
 	ppm.initial_velocity_min = 0.65
@@ -93,8 +95,8 @@ func _build_splash_emitter() -> void:
 	ppm.gravity = Vector3(0.0, -4.8, 0.0)
 	ppm.angle_min = -180.0
 	ppm.angle_max = 180.0
-	ppm.scale_min = 0.55
-	ppm.scale_max = 1.25
+	ppm.scale_min = 0.60
+	ppm.scale_max = 1.35
 
 	var grad := Gradient.new()
 	grad.set_color(0, Color(0.84, 0.89, 0.96, 0.0))
@@ -112,19 +114,24 @@ func _build_splash_emitter() -> void:
 	mat.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	mat.billboard_mode = BaseMaterial3D.BILLBOARD_PARTICLES
 	mat.billboard_keep_scale = true
-	mat.proximity_fade_enabled = true
-	mat.proximity_fade_distance = 0.22
+	# Disabled on tiny splash particles to skip unnecessary depth-buffer reads.
+	mat.proximity_fade_enabled = false
 	mat.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
-	mat.albedo_color = Color(0.78, 0.83, 0.90, 0.34)
+	mat.albedo_color = Color(0.78, 0.83, 0.90, 0.40)
 	mat.albedo_texture = SPLASH_TEX
 	mat.vertex_color_use_as_albedo = true
 	mat.roughness = 0.45
 
 	var quad := QuadMesh.new()
-	quad.size = Vector2(0.18, 0.18)
+	quad.size = Vector2(0.22, 0.22)
 	quad.material = mat
 	splash_particles.draw_pass_1 = quad
 	add_child(splash_particles)
+
+
+func set_density_scale(scale: float) -> void:
+	_density_scale = clampf(scale, 0.2, 1.0)
+	set_active(_active)
 
 
 func set_active(enabled: bool) -> void:
@@ -132,11 +139,11 @@ func set_active(enabled: bool) -> void:
 	if rain_particles != null:
 		rain_particles.emitting = enabled
 		rain_particles.visible = enabled
-		rain_particles.amount_ratio = 1.0 if enabled else 0.0
+		rain_particles.amount_ratio = _density_scale if enabled else 0.0
 	if splash_particles != null:
 		splash_particles.emitting = enabled
 		splash_particles.visible = enabled
-		splash_particles.amount_ratio = 1.0 if enabled else 0.0
+		splash_particles.amount_ratio = _density_scale if enabled else 0.0
 
 
 func _compute_target_poses() -> Dictionary:
@@ -154,11 +161,10 @@ func _compute_target_poses() -> Dictionary:
 	else:
 		fwd_xz = fwd_xz.normalized()
 
-	var rain_pos: Vector3 = cam.global_position + fwd_xz * 16.0 + Vector3(0.0, 7.5, 0.0)
-	var splash_xz: Vector3 = cam.global_position + fwd_xz * 22.0
+	var rain_pos: Vector3 = cam.global_position + fwd_xz * 14.0 + Vector3(0.0, 6.8, 0.0)
+	var splash_xz: Vector3 = cam.global_position + fwd_xz * 20.0
 	var road_y: float = 0.18
 	if _track_builder != null and _track_builder.is_built():
-		# Estimate road surface elevation near camera along the straight (0.18m) or elevated curves.
 		var cam_p: Vector3 = splash_xz
 		if absf(cam_p.x) > 18.0:
 			road_y = maxf(0.18, cam.global_position.y - 2.0)

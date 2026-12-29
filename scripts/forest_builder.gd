@@ -1,25 +1,35 @@
 class_name ForestBuilder
 extends Node3D
 ## Deterministic, spatially chunked MultiMeshInstance3D forest generator.
-## Places exactly 23,000 European circuit trees (4 hero variants + paired 10-tri
-## crossed billboard LOD impostors) strictly outside the track barrier clearance
-## corridor, with zero physics collision shapes.
+## Optimized for minimal draw calls, low shadow fill-rate, AND crisp foreground silhouettes:
+##   - Trackside Hero band (<= 40 m from centerline): split into 12 compact spline segments
+##     with tight AABBs so Godot's chunk-center visibility_range keeps every tree near the
+##     camera in full alpha-scissor hero detail (0..135 m) while swapping distant segments
+##     to crossed LOD impostors (129..750 m). Only trees <= 38 m cast shadows.
+##   - Deep forest (> 40 m from centerline): 4x4 spatial chunks of wind-free, shadowless
+##     LOD impostors (0..750 m) — zero wasted hero tris or shadow overdraw behind the treeline.
 
 signal forest_built(total_instances: int, chunk_nodes: int)
 
 @export var track_builder_path: NodePath = NodePath("../TrackSystem")
 @export var target_tree_count: int = 23000
 @export var forest_seed: int = 23042
-@export var chunk_grid_dim: int = 8
-@export var min_tall_clearance: float = 18.5      # barrier outer @ 9.7 m + 8.8 m buffer
+@export var chunk_grid_dim: int = 4
+@export var trackside_segments: int = 12
+@export var min_tall_clearance: float = 18.5       # barrier outer @ 9.7 m + 8.8 m buffer
 @export var min_understory_clearance: float = 14.2 # barrier outer @ 9.7 m + 4.5 m buffer
-@export var hero_lod_distance: float = 220.0
-@export var impostor_max_distance: float = 2400.0
-@export var hero_gi_mode: GeometryInstance3D.GIMode = GeometryInstance3D.GI_MODE_STATIC
+@export var shadow_clearance_radius: float = 38.0  # only trackside treeline casts shadows
+@export var hero_band_radius: float = 40.0         # tight hero treeline band around circuit
+@export var hero_lod_distance: float = 132.0       # hero 0..135 m, LOD 129..750 m
+@export var hero_lod_margin: float = 3.0
+@export var impostor_max_distance: float = 750.0
+@export var hero_gi_mode: GeometryInstance3D.GIMode = GeometryInstance3D.GI_MODE_DISABLED
 
 @export_group("Materials")
 @export var bark_material: Material = preload("res://materials/tree_bark_mat.tres")
 @export var foliage_material: Material = preload("res://materials/tree_foliage_mat.tres")
+@export var bark_lod_material: Material = preload("res://materials/tree_bark_lod_mat.tres")
+@export var foliage_lod_material: Material = preload("res://materials/tree_foliage_lod_mat.tres")
 
 const VARIANT_DEFS: Array[Dictionary] = [
 	{
@@ -55,6 +65,7 @@ const WORLD_MIN_Z := -840.0
 const WORLD_MAX_Z := 820.0
 
 var total_hero_instances: int = 0
+var total_shadow_hero_instances: int = 0
 var total_lod_instances: int = 0
 var chunk_node_count: int = 0
 var min_recorded_clearance: float = INF
@@ -82,27 +93,41 @@ func build_forest() -> void:
 	var hero_meshes: Array[Mesh] = []
 	var lod_meshes: Array[Mesh] = []
 	for def in VARIANT_DEFS:
-		hero_meshes.append(_extract_styled_mesh(def["hero_path"]))
-		lod_meshes.append(_extract_styled_mesh(def["lod_path"]))
+		hero_meshes.append(_extract_styled_mesh(def["hero_path"], false))
+		lod_meshes.append(_extract_styled_mesh(def["lod_path"], true))
 
-	# Bucket array: [chunk_idx][variant_idx] -> { "xforms": Array[Transform3D], "colors": Array[Color] }
+	# Trackside segments: [seg_idx][variant_idx]
+	var seg_buckets: Array = []
+	seg_buckets.resize(trackside_segments)
+	for seg in range(trackside_segments):
+		var var_arr: Array = []
+		var_arr.resize(VARIANT_DEFS.size())
+		for v in range(VARIANT_DEFS.size()):
+			var_arr[v] = {
+				"shadow_xforms": [] as Array[Transform3D],
+				"shadow_colors": [] as Array[Color],
+				"noshadow_xforms": [] as Array[Transform3D],
+				"noshadow_colors": [] as Array[Color],
+			}
+		seg_buckets[seg] = var_arr
+
+	# Deep outer/infield chunks (4x4): [chunk_idx][variant_idx]
 	var num_chunks: int = chunk_grid_dim * chunk_grid_dim
-	var buckets: Array = []
-	buckets.resize(num_chunks)
+	var deep_buckets: Array = []
+	deep_buckets.resize(num_chunks)
 	for c in range(num_chunks):
 		var var_arr: Array = []
 		var_arr.resize(VARIANT_DEFS.size())
 		for v in range(VARIANT_DEFS.size()):
-			var_arr[v] = {"xforms": [] as Array[Transform3D], "colors": [] as Array[Color]}
-		buckets[c] = var_arr
+			var_arr[v] = {
+				"xforms": [] as Array[Transform3D],
+				"colors": [] as Array[Color],
+			}
+		deep_buckets[c] = var_arr
 
 	_rng.seed = forest_seed
 	var track_len: float = track.get_track_length()
 
-	# Band quotas summing strictly to target_tree_count (default 23,000):
-	#   A: dense multi-layered treeline wall hugging both sides of circuit
-	#   B: lush infield woodland (hides distant return-track barrier on right horizon)
-	#   C: broad outer horizon forest ring (also tops up any rejected shortfall to exact count)
 	var band_a_quota: int = int(round(target_tree_count * 0.35)) # 8,050
 	var band_b_quota: int = int(round(target_tree_count * 0.28)) # 6,440
 
@@ -124,34 +149,34 @@ func build_forest() -> void:
 			lat_dist = _rng.randf_range(min_understory_clearance, 22.0)
 			var vr: float = _rng.randf()
 			if vr < 0.72:
-				variant_idx = 3 # smaller shrubs/undergrowth near fence line
+				variant_idx = 3
 			elif vr < 0.90:
-				variant_idx = 1 # spruce_mid
+				variant_idx = 1
 			else:
-				variant_idx = 2 # broadleaf
+				variant_idx = 2
 		else:
 			lat_dist = _rng.randf_range(21.0, 58.0)
 			var vr2: float = _rng.randf()
 			if vr2 < 0.40:
-				variant_idx = 0 # pine_tall
+				variant_idx = 0
 			elif vr2 < 0.70:
-				variant_idx = 1 # spruce_mid
+				variant_idx = 1
 			elif vr2 < 0.93:
-				variant_idx = 2 # broadleaf
+				variant_idx = 2
 			else:
-				variant_idx = 3 # understory
+				variant_idx = 3
 
 		var smp: Dictionary = track.sample_at_distance(s)
 		var pos: Vector3 = (smp["pos"] as Vector3) + (smp["right"] as Vector3) * (side * lat_dist)
 		var min_clr: float = min_understory_clearance if variant_idx == 3 else min_tall_clearance
-		var d_clr: float = _clearance_distance_xz(pos.x, pos.z)
-		if d_clr < min_clr:
+		var res: Vector2 = _clearance_and_s_xz(pos.x, pos.z)
+		if res.x < min_clr:
 			continue
-		if _try_add_instance(buckets, pos.x, pos.z, variant_idx, d_clr):
+		if _try_add_instance(seg_buckets, deep_buckets, track_len, pos.x, pos.z, variant_idx, res.x, res.y):
 			a_placed += 1
 			placed += 1
 
-	# Band B: Dense infield woodland between main straight (x~0) and back straight (x~390)
+	# Band B: Dense infield woodland
 	attempts = 0
 	var b_placed := 0
 	while b_placed < band_b_quota and attempts < band_b_quota * 20:
@@ -160,14 +185,14 @@ func build_forest() -> void:
 		var z: float = _rng.randf_range(-375.0, 338.0)
 		var variant_idx: int = _pick_forest_variant(true)
 		var min_clr: float = min_understory_clearance if variant_idx == 3 else min_tall_clearance
-		var d_clr: float = _clearance_distance_xz(x, z)
-		if d_clr < min_clr:
+		var res: Vector2 = _clearance_and_s_xz(x, z)
+		if res.x < min_clr:
 			continue
-		if _try_add_instance(buckets, x, z, variant_idx, d_clr):
+		if _try_add_instance(seg_buckets, deep_buckets, track_len, x, z, variant_idx, res.x, res.y):
 			b_placed += 1
 			placed += 1
 
-	# Band C: Outer horizon forest ring surrounding the whole circuit (fills to exact target_tree_count)
+	# Band C: Outer horizon forest ring (tops up strictly to target_tree_count)
 	attempts = 0
 	while placed < target_tree_count and attempts < target_tree_count * 25:
 		attempts += 1
@@ -176,68 +201,128 @@ func build_forest() -> void:
 		var z: float = _rng.randf_range(-600.0, 560.0) if near_ring else _rng.randf_range(WORLD_MIN_Z, WORLD_MAX_Z)
 		var variant_idx: int = _pick_forest_variant(false)
 		var min_clr: float = min_understory_clearance if variant_idx == 3 else min_tall_clearance
-		var d_clr: float = _clearance_distance_xz(x, z)
-		if d_clr < min_clr:
+		var res: Vector2 = _clearance_and_s_xz(x, z)
+		if res.x < min_clr:
 			continue
-		if _try_add_instance(buckets, x, z, variant_idx, d_clr):
+		if _try_add_instance(seg_buckets, deep_buckets, track_len, x, z, variant_idx, res.x, res.y):
 			placed += 1
 
-	# Build spatially chunked Hero + LOD MultiMeshInstance3D nodes
 	total_hero_instances = 0
+	total_shadow_hero_instances = 0
 	total_lod_instances = 0
 	chunk_node_count = 0
 
+	var hero_end: float = hero_lod_distance + hero_lod_margin # 135 m
+	var lod_begin: float = maxf(0.0, hero_lod_distance - hero_lod_margin) # 129 m
+
+	# 1. Trackside spline segments (tight AABBs -> crisp alpha-scissor heroes near camera!)
+	for seg in range(trackside_segments):
+		var seg_group: Node3D = null
+		for v_idx in range(VARIANT_DEFS.size()):
+			var entry: Dictionary = seg_buckets[seg][v_idx]
+			var sh_xforms: Array[Transform3D] = entry["shadow_xforms"]
+			var sh_colors: Array[Color] = entry["shadow_colors"]
+			var ns_xforms: Array[Transform3D] = entry["noshadow_xforms"]
+			var ns_colors: Array[Color] = entry["noshadow_colors"]
+			var total_v: int = sh_xforms.size() + ns_xforms.size()
+			if total_v == 0:
+				continue
+
+			if seg_group == null:
+				seg_group = Node3D.new()
+				seg_group.name = "TrackSeg_%d" % seg
+				add_child(seg_group)
+
+			var v_name: String = VARIANT_DEFS[v_idx]["name"]
+			if not sh_xforms.is_empty():
+				var sh_mmi := _create_multimesh_node(
+					"%s_HeroShadow" % v_name,
+					hero_meshes[v_idx],
+					sh_xforms,
+					sh_colors,
+					0.0,
+					hero_end,
+					true,
+					hero_gi_mode
+				)
+				seg_group.add_child(sh_mmi)
+				total_hero_instances += sh_xforms.size()
+				total_shadow_hero_instances += sh_xforms.size()
+				chunk_node_count += 1
+
+			if not ns_xforms.is_empty():
+				var ns_mmi := _create_multimesh_node(
+					"%s_Hero" % v_name,
+					hero_meshes[v_idx],
+					ns_xforms,
+					ns_colors,
+					0.0,
+					hero_end,
+					false,
+					hero_gi_mode
+				)
+				seg_group.add_child(ns_mmi)
+				total_hero_instances += ns_xforms.size()
+				chunk_node_count += 1
+
+			var all_xforms: Array[Transform3D] = []
+			var all_colors: Array[Color] = []
+			all_xforms.append_array(sh_xforms)
+			all_xforms.append_array(ns_xforms)
+			all_colors.append_array(sh_colors)
+			all_colors.append_array(ns_colors)
+			var lod_mmi := _create_multimesh_node(
+				"%s_LOD" % v_name,
+				lod_meshes[v_idx],
+				all_xforms,
+				all_colors,
+				lod_begin,
+				impostor_max_distance,
+				false,
+				GeometryInstance3D.GI_MODE_DISABLED
+			)
+			seg_group.add_child(lod_mmi)
+			total_lod_instances += total_v
+			chunk_node_count += 1
+
+	# 2. Deep infield / outer forest (4x4 spatial chunks, wind-free shadowless impostors 0..750 m)
 	for cz in range(chunk_grid_dim):
 		for cx in range(chunk_grid_dim):
 			var c_idx: int = cz * chunk_grid_dim + cx
 			var chunk_group: Node3D = null
 			for v_idx in range(VARIANT_DEFS.size()):
-				var entry: Dictionary = buckets[c_idx][v_idx]
+				var entry: Dictionary = deep_buckets[c_idx][v_idx]
 				var xforms: Array[Transform3D] = entry["xforms"]
 				var colors: Array[Color] = entry["colors"]
-				var count: int = xforms.size()
-				if count == 0:
+				if xforms.is_empty():
 					continue
 
 				if chunk_group == null:
 					chunk_group = Node3D.new()
-					chunk_group.name = "Chunk_%d_%d" % [cx, cz]
+					chunk_group.name = "DeepChunk_%d_%d" % [cx, cz]
 					add_child(chunk_group)
 
 				var v_name: String = VARIANT_DEFS[v_idx]["name"]
-				var hero_mmi := _create_multimesh_node(
-					"%s_Hero" % v_name,
-					hero_meshes[v_idx],
-					xforms,
-					colors,
-					0.0,
-					hero_lod_distance,
-					true,
-					hero_gi_mode
-				)
-				chunk_group.add_child(hero_mmi)
-				total_hero_instances += count
-				chunk_node_count += 1
-
 				var lod_mmi := _create_multimesh_node(
-					"%s_LOD" % v_name,
+					"%s_DeepLOD" % v_name,
 					lod_meshes[v_idx],
 					xforms,
 					colors,
-					hero_lod_distance - 2.0,
+					0.0,
 					impostor_max_distance,
 					false,
 					GeometryInstance3D.GI_MODE_DISABLED
 				)
 				chunk_group.add_child(lod_mmi)
-				total_lod_instances += count
+				total_lod_instances += xforms.size()
 				chunk_node_count += 1
 
 	var elapsed_ms: int = Time.get_ticks_msec() - t0
-	print("FOREST_BUILT hero=%d lod=%d nodes=%d min_clearance=%.2fm time_ms=%d" % [
-		total_hero_instances, total_lod_instances, chunk_node_count, min_recorded_clearance, elapsed_ms
+	print("FOREST_BUILT total=%d hero=%d shadow_hero=%d lod=%d nodes=%d grid=%dx%d segs=%d min_clearance=%.2fm time_ms=%d" % [
+		placed, total_hero_instances, total_shadow_hero_instances, total_lod_instances,
+		chunk_node_count, chunk_grid_dim, chunk_grid_dim, trackside_segments, min_recorded_clearance, elapsed_ms
 	])
-	forest_built.emit(total_hero_instances, chunk_node_count)
+	forest_built.emit(placed, chunk_node_count)
 
 
 func _clear_existing() -> void:
@@ -254,39 +339,41 @@ func _build_track_spatial_hash(track: TrackBuilder) -> void:
 		var pos: Vector3 = track.sample_at_distance(s)["pos"]
 		var cell := Vector2i(int(floor(pos.x / GRID_CELL_SIZE)), int(floor(pos.z / GRID_CELL_SIZE)))
 		if not _track_hash.has(cell):
-			_track_hash[cell] = [] as Array[Vector2]
-		(_track_hash[cell] as Array[Vector2]).append(Vector2(pos.x, pos.z))
+			_track_hash[cell] = [] as Array[Vector3]
+		(_track_hash[cell] as Array[Vector3]).append(Vector3(pos.x, pos.z, s))
 		s += 1.0
 
 
-func _clearance_distance_xz(x: float, z: float) -> float:
+func _clearance_and_s_xz(x: float, z: float) -> Vector2:
 	var cx: int = int(floor(x / GRID_CELL_SIZE))
 	var cz: int = int(floor(z / GRID_CELL_SIZE))
 	var p := Vector2(x, z)
 	var min_d2: float = 1e12
-	for dz in range(-1, 2):
-		for dx in range(-1, 2):
+	var best_s: float = 0.0
+	for dz in range(-2, 3):
+		for dx in range(-2, 3):
 			var key := Vector2i(cx + dx, cz + dz)
 			if not _track_hash.has(key):
 				continue
-			var pts: Array[Vector2] = _track_hash[key]
+			var pts: Array[Vector3] = _track_hash[key]
 			for tp in pts:
-				var d2: float = p.distance_squared_to(tp)
+				var d2: float = p.distance_squared_to(Vector2(tp.x, tp.y))
 				if d2 < min_d2:
 					min_d2 = d2
-	return sqrt(min_d2) if min_d2 < 1e11 else 999.0
+					best_s = tp.z
+	return Vector2(sqrt(min_d2) if min_d2 < 1e11 else 999.0, best_s)
 
 
 func _pick_forest_variant(is_infield: bool) -> int:
 	var r: float = _rng.randf()
 	if is_infield:
 		if r < 0.34:
-			return 0 # pine_tall
+			return 0
 		elif r < 0.64:
-			return 1 # spruce_mid
+			return 1
 		elif r < 0.86:
-			return 2 # broadleaf
-		return 3 # understory
+			return 2
+		return 3
 	else:
 		if r < 0.36:
 			return 0
@@ -297,14 +384,16 @@ func _pick_forest_variant(is_infield: bool) -> int:
 		return 3
 
 
-func _try_add_instance(buckets: Array, x: float, z: float, variant_idx: int, d_clr: float) -> bool:
-	var nx: float = clampf((x - WORLD_MIN_X) / (WORLD_MAX_X - WORLD_MIN_X), 0.0, 0.9999)
-	var nz: float = clampf((z - WORLD_MIN_Z) / (WORLD_MAX_Z - WORLD_MIN_Z), 0.0, 0.9999)
-	var cx: int = int(floor(nx * float(chunk_grid_dim)))
-	var cz: int = int(floor(nz * float(chunk_grid_dim)))
-	var c_idx: int = cz * chunk_grid_dim + cx
-
-	# Slight natural Y sink (-0.08 m) prevents trunks hovering on tiny slope edges; ground sits at y=0.0.
+func _try_add_instance(
+	seg_buckets: Array,
+	deep_buckets: Array,
+	track_len: float,
+	x: float,
+	z: float,
+	variant_idx: int,
+	d_clr: float,
+	nearest_s: float
+) -> bool:
 	var pos := Vector3(x, -0.06, z)
 	var yaw: float = _rng.randf_range(0.0, TAU)
 	var tilt_x: float = deg_to_rad(_rng.randf_range(-3.0, 3.0))
@@ -315,11 +404,26 @@ func _try_add_instance(buckets: Array, x: float, z: float, variant_idx: int, d_c
 	var basis := Basis.from_euler(Vector3(tilt_x, yaw, tilt_z)).scaled(Vector3(w_scale, h_scale, w_scale))
 	var tint: Color = _pick_botanical_tint(variant_idx)
 
-	var entry: Dictionary = buckets[c_idx][variant_idx]
-	(entry["xforms"] as Array[Transform3D]).append(Transform3D(basis, pos))
-	(entry["colors"] as Array[Color]).append(tint)
-	placed_positions_xz.append(Vector2(x, z))
+	if d_clr <= hero_band_radius:
+		var seg_idx: int = clampi(int(floor((nearest_s / maxf(track_len, 1.0)) * float(trackside_segments))), 0, trackside_segments - 1)
+		var sentry: Dictionary = seg_buckets[seg_idx][variant_idx]
+		if d_clr <= shadow_clearance_radius:
+			(sentry["shadow_xforms"] as Array[Transform3D]).append(Transform3D(basis, pos))
+			(sentry["shadow_colors"] as Array[Color]).append(tint)
+		else:
+			(sentry["noshadow_xforms"] as Array[Transform3D]).append(Transform3D(basis, pos))
+			(sentry["noshadow_colors"] as Array[Color]).append(tint)
+	else:
+		var nx: float = clampf((x - WORLD_MIN_X) / (WORLD_MAX_X - WORLD_MIN_X), 0.0, 0.9999)
+		var nz: float = clampf((z - WORLD_MIN_Z) / (WORLD_MAX_Z - WORLD_MIN_Z), 0.0, 0.9999)
+		var cx: int = int(floor(nx * float(chunk_grid_dim)))
+		var cz: int = int(floor(nz * float(chunk_grid_dim)))
+		var c_idx: int = cz * chunk_grid_dim + cx
+		var dentry: Dictionary = deep_buckets[c_idx][variant_idx]
+		(dentry["xforms"] as Array[Transform3D]).append(Transform3D(basis, pos))
+		(dentry["colors"] as Array[Color]).append(tint)
 
+	placed_positions_xz.append(Vector2(x, z))
 	if d_clr < min_recorded_clearance:
 		min_recorded_clearance = d_clr
 	return true
@@ -329,14 +433,12 @@ func _pick_botanical_tint(variant_idx: int) -> Color:
 	var r: float = _rng.randf()
 	var br: float = _rng.randf_range(0.84, 1.12)
 	if variant_idx == 0 or variant_idx == 1:
-		# Deep spruce / cool pine greens
 		if r < 0.55:
 			return Color(0.68 * br, 0.86 * br, 0.72 * br, 1.0)
 		elif r < 0.88:
 			return Color(0.82 * br, 0.94 * br, 0.76 * br, 1.0)
 		return Color(0.95 * br, 0.92 * br, 0.72 * br, 1.0)
 	else:
-		# Broadleaf / understory: olive, moss, occasional warm muted autumn accent
 		if r < 0.45:
 			return Color(0.86 * br, 1.00 * br, 0.78 * br, 1.0)
 		elif r < 0.82:
@@ -344,7 +446,7 @@ func _pick_botanical_tint(variant_idx: int) -> Color:
 		return Color(1.18 * br, 0.92 * br, 0.64 * br, 1.0)
 
 
-func _extract_styled_mesh(glb_path: String) -> Mesh:
+func _extract_styled_mesh(glb_path: String, is_lod: bool) -> Mesh:
 	var ps: PackedScene = load(glb_path)
 	if ps == null:
 		push_error("ForestBuilder: Failed to load %s" % glb_path)
@@ -352,18 +454,20 @@ func _extract_styled_mesh(glb_path: String) -> Mesh:
 	var root: Node = ps.instantiate()
 	var found: MeshInstance3D = _find_first_mesh(root)
 	var mesh_copy: Mesh = null
+	var use_bark: Material = bark_lod_material if is_lod else bark_material
+	var use_foliage: Material = foliage_lod_material if is_lod else foliage_material
 	if found != null and found.mesh != null:
 		mesh_copy = found.mesh.duplicate() as Mesh
 		for s in range(mesh_copy.get_surface_count()):
 			var src_mat: Material = mesh_copy.surface_get_material(s)
 			if src_mat != null and src_mat.resource_name == "TreeBark":
-				mesh_copy.surface_set_material(s, bark_material)
+				mesh_copy.surface_set_material(s, use_bark)
 			elif src_mat != null and src_mat.resource_name == "TreeFoliage":
-				mesh_copy.surface_set_material(s, foliage_material)
+				mesh_copy.surface_set_material(s, use_foliage)
 			elif s == 0:
-				mesh_copy.surface_set_material(s, bark_material)
+				mesh_copy.surface_set_material(s, use_bark)
 			else:
-				mesh_copy.surface_set_material(s, foliage_material)
+				mesh_copy.surface_set_material(s, use_foliage)
 	root.queue_free()
 	return mesh_copy
 
@@ -382,7 +486,7 @@ func set_hero_gi_mode(mode: GeometryInstance3D.GIMode) -> void:
 	hero_gi_mode = mode
 	for chunk in get_children():
 		for child in chunk.get_children():
-			if child is MultiMeshInstance3D and child.name.ends_with("_Hero"):
+			if child is MultiMeshInstance3D and (child.name.ends_with("_Hero") or child.name.ends_with("_HeroShadow")):
 				(child as MultiMeshInstance3D).gi_mode = mode
 
 

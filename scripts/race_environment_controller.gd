@@ -1,11 +1,11 @@
 class_name RaceEnvironmentController
 extends Node3D
-## Complete 10-layer environment & weather preset controller attached to MainRace.
-## Supports first-class parity between Rain Mode (weather_rain=true) and Sunny Mode
-## (weather_rain=false), including AgX tone mapping, locked exposure, HDR Bloom,
-## volumetric clouds, PSSM + contact shadows, SDFGI/SSIL/SSAO, SSR + ReflectionProbes,
-## GPU rain/spray particles, and a subtle corner vignette.
-## Toggle anytime with [V] (works in both AI and Player modes), [W] (AI mode), or --rain=0/1.
+## Complete 10-layer environment, weather, and runtime quality preset controller.
+## Supports first-class Rain Mode / Sunny Mode parity on both Forward+ (Vulkan) and
+## Compatibility (OpenGL3), with runtime [Q] Quality cycling (ULTRA / HIGH / PERFORMANCE),
+## FSR 2.2 / bilinear resolution scaling, half-res volumetric/parallax clouds,
+## half-size SSAO/SSIL, capped SSR, closest-N spray lights, and analytical OpenGL3 wet puddles.
+## Hotkeys: [V] Sunny/Rain, [W] Sunny/Rain (AI mode), [Q] Quality, [F11]/Alt+Enter Fullscreen, [Esc] Quit.
 
 signal environment_changed(state: Dictionary)
 
@@ -16,9 +16,20 @@ enum LightingPreset {
 	RAIN_STORM = 3,
 }
 
+enum QualityPreset {
+	ULTRA = 0,
+	HIGH = 1,
+	PERFORMANCE = 2,
+}
+
 @export var lighting_preset: LightingPreset = LightingPreset.RAIN_STORM:
 	set(value):
 		lighting_preset = value
+		_apply_if_ready()
+
+@export var quality_preset: QualityPreset = QualityPreset.HIGH:
+	set(value):
+		quality_preset = value
 		_apply_if_ready()
 
 @export_group("Weather & Clouds")
@@ -209,6 +220,8 @@ var _rain_system: Node
 var _vignette_rect: ColorRect
 var _applying: bool = false
 var _is_compat_renderer: bool = false
+var _last_shadow_size: int = -1
+var _last_shadow_qual: int = -1
 
 
 func _ready() -> void:
@@ -219,11 +232,24 @@ func _ready() -> void:
 	_probes_root = get_node_or_null(reflection_probes_path)
 	_rain_system = get_node_or_null(rain_system_path)
 	_vignette_rect = get_node_or_null(vignette_rect_path) as ColorRect
-	# Allow CLI flag --rain=0|1 to override scene default deterministically at startup.
+
+	# Default to PERFORMANCE on OpenGL3 Compatibility, HIGH on Forward+ Vulkan.
+	quality_preset = QualityPreset.PERFORMANCE if _is_compat_renderer else QualityPreset.HIGH
+
+	# Allow CLI flags --rain=0|1 and --quality=ultra|high|performance at startup.
 	for arg in OS.get_cmdline_user_args():
 		if arg.begins_with("--rain="):
 			var flag: String = arg.substr("--rain=".length())
 			weather_rain = (flag != "0" and flag.to_lower() != "false")
+		elif arg.begins_with("--quality="):
+			var q: String = arg.substr("--quality=".length()).to_lower()
+			if q == "ultra":
+				quality_preset = QualityPreset.ULTRA
+			elif q == "high":
+				quality_preset = QualityPreset.HIGH
+			elif q == "perf" or q == "performance":
+				quality_preset = QualityPreset.PERFORMANCE
+
 	apply_environment_state()
 	call_deferred("_sync_car_wetness")
 	call_deferred("refresh_reflection_probes")
@@ -231,6 +257,34 @@ func _ready() -> void:
 
 func is_compatibility_renderer() -> bool:
 	return _is_compat_renderer
+
+
+func get_quality_label() -> String:
+	match quality_preset:
+		QualityPreset.ULTRA:
+			return "ULTRA"
+		QualityPreset.HIGH:
+			return "HIGH"
+		_:
+			return "PERFORMANCE"
+
+
+func get_renderer_label() -> String:
+	return "OpenGL3" if _is_compat_renderer else "Vulkan"
+
+
+func cycle_quality_preset() -> void:
+	match quality_preset:
+		QualityPreset.ULTRA:
+			quality_preset = QualityPreset.HIGH
+		QualityPreset.HIGH:
+			quality_preset = QualityPreset.PERFORMANCE
+		_:
+			quality_preset = QualityPreset.ULTRA
+
+
+func set_quality_preset(preset: QualityPreset) -> void:
+	quality_preset = preset
 
 
 func toggle_fullscreen() -> void:
@@ -249,6 +303,8 @@ func _unhandled_input(event: InputEvent) -> void:
 			toggle_fullscreen()
 		elif (event.physical_keycode == KEY_ENTER or event.physical_keycode == KEY_KP_ENTER) and event.alt_pressed:
 			toggle_fullscreen()
+		elif event.physical_keycode == KEY_Q:
+			cycle_quality_preset()
 		elif event.physical_keycode == KEY_V:
 			# Universal Sunny <-> Rain toggle active in both AI Pack and Player driving modes.
 			weather_rain = not weather_rain
@@ -273,6 +329,9 @@ func set_weather_rain(enabled: bool) -> void:
 func get_state() -> Dictionary:
 	return {
 		"lighting_preset": lighting_preset,
+		"quality_preset": quality_preset,
+		"quality_label": get_quality_label(),
+		"renderer_label": get_renderer_label(),
 		"weather_rain": weather_rain,
 		"cloud_coverage": cloud_coverage,
 		"cloud_density": cloud_density,
@@ -298,9 +357,110 @@ func get_sky_shader_material() -> ShaderMaterial:
 	return _world_env.environment.sky.sky_material as ShaderMaterial
 
 
+func _get_quality_budget() -> Dictionary:
+	if _is_compat_renderer:
+		if quality_preset == QualityPreset.PERFORMANCE:
+			return {
+				"scale_mode": Viewport.SCALING_3D_MODE_BILINEAR,
+				"scale": 0.80,
+				"shadow_size": 1024,
+				"shadow_dist": 85.0,
+				"shadow_blend": false,
+				"shadow_qual": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+				"fast_clouds": true,
+				"cloud_steps": 6,
+				"ssr_steps": 0,
+				"max_lights": 2,
+				"density": 0.60,
+				"no_prox_fade": true,
+				"use_gi": false,
+				"use_ssr": false,
+				"asphalt_fallback": true,
+				"sdfgi_cell": 0.35,
+			}
+		return {
+			"scale_mode": Viewport.SCALING_3D_MODE_BILINEAR,
+			"scale": 1.0,
+			"shadow_size": 2048,
+			"shadow_dist": 115.0,
+			"shadow_blend": false,
+			"shadow_qual": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+			"fast_clouds": true,
+			"cloud_steps": 8,
+			"ssr_steps": 0,
+			"max_lights": 3,
+			"density": 0.85,
+			"no_prox_fade": true,
+			"use_gi": false,
+			"use_ssr": false,
+			"asphalt_fallback": true,
+			"sdfgi_cell": 0.35,
+		}
+
+	match quality_preset:
+		QualityPreset.ULTRA:
+			return {
+				"scale_mode": Viewport.SCALING_3D_MODE_BILINEAR,
+				"scale": 1.0,
+				"shadow_size": 4096,
+				"shadow_dist": 220.0,
+				"shadow_blend": true,
+				"shadow_qual": RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM,
+				"fast_clouds": false,
+				"cloud_steps": 16,
+				"ssr_steps": 96,
+				"max_lights": 8,
+				"density": 1.0,
+				"no_prox_fade": false,
+				"use_gi": true,
+				"use_ssr": true,
+				"asphalt_fallback": false,
+				"sdfgi_cell": 0.25,
+			}
+		QualityPreset.HIGH:
+			return {
+				"scale_mode": Viewport.SCALING_3D_MODE_FSR2,
+				"scale": 0.77,
+				"shadow_size": 2048,
+				"shadow_dist": 115.0,
+				"shadow_blend": false,
+				"shadow_qual": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+				"fast_clouds": false,
+				"cloud_steps": 12,
+				"ssr_steps": 52,
+				"max_lights": 3,
+				"density": 1.0,
+				"no_prox_fade": false,
+				"use_gi": true,
+				"use_ssr": true,
+				"asphalt_fallback": false,
+				"sdfgi_cell": 0.35,
+			}
+		_:
+			return {
+				"scale_mode": Viewport.SCALING_3D_MODE_FSR2,
+				"scale": 0.67,
+				"shadow_size": 1024,
+				"shadow_dist": 85.0,
+				"shadow_blend": false,
+				"shadow_qual": RenderingServer.SHADOW_QUALITY_SOFT_LOW,
+				"fast_clouds": true,
+				"cloud_steps": 8,
+				"ssr_steps": 0,
+				"max_lights": 2,
+				"density": 0.60,
+				"no_prox_fade": true,
+				"use_gi": false,
+				"use_ssr": false,
+				"asphalt_fallback": true,
+				"sdfgi_cell": 0.35,
+			}
+
+
 func _sync_car_wetness() -> void:
 	if _race_manager == null:
 		return
+	var q: Dictionary = _get_quality_budget()
 	var cars_var: Variant = _race_manager.get("cars")
 	if not (cars_var is Array):
 		return
@@ -318,6 +478,11 @@ func _sync_car_wetness() -> void:
 				REAR_SPRAY_LIGHT_COLOR,
 				spray_light_on
 			)
+	if _race_manager.has_method("set_optimization_budget"):
+		_race_manager.call("set_optimization_budget", int(q["max_lights"]), float(q["density"]), bool(q["no_prox_fade"]))
+	if _race_manager.has_method("set_asphalt_fallback"):
+		var use_fb: bool = weather_rain and (bool(q["asphalt_fallback"]) or not layer_ssr)
+		_race_manager.call("set_asphalt_fallback", asphalt_material, use_fb)
 	if _race_manager.has_method("set_particles_context"):
 		_race_manager.call("set_particles_context", wet_val, particles_active)
 
@@ -325,11 +490,14 @@ func _sync_car_wetness() -> void:
 func refresh_reflection_probes() -> void:
 	if _probes_root == null or _is_compat_renderer:
 		return
+	var q: Dictionary = _get_quality_budget()
+	_probes_root.visible = bool(q["use_ssr"]) or quality_preset != QualityPreset.PERFORMANCE
+	if not _probes_root.visible:
+		return
 	for child in _probes_root.get_children():
 		if child is ReflectionProbe:
 			var p := child as ReflectionProbe
 			p.update_mode = ReflectionProbe.UPDATE_ONCE
-			# Toggling visibility forces Godot 4 Forward+ to re-capture UPDATE_ONCE probes cleanly.
 			p.visible = false
 			p.visible = true
 
@@ -339,6 +507,7 @@ func apply_environment_state() -> void:
 		return
 	_applying = true
 
+	var q: Dictionary = _get_quality_budget()
 	var eff_coverage: float = 0.91 if weather_rain else cloud_coverage
 	var eff_density: float = 1.12 if weather_rain else cloud_density
 	var eff_speed: float = 0.022 if weather_rain else cloud_speed
@@ -346,16 +515,51 @@ func apply_environment_state() -> void:
 	var wet: float = 1.0 if (weather_rain and layer_wet_asphalt) else 0.0
 	var particles_active: bool = weather_rain and layer_particles
 
+	# Hardware resolution scaling / FSR 2.2 (Vulkan) or Bilinear (OpenGL3)
+	var vp := get_viewport()
+	if vp != null:
+		vp.scaling_3d_mode = q["scale_mode"]
+		vp.scaling_3d_scale = float(q["scale"])
+		if int(q["scale_mode"]) == Viewport.SCALING_3D_MODE_FSR2:
+			vp.fsr_sharpness = 0.25
+
+	# Dynamic shadow atlas & filter quality per preset (avoid redundant atlas reallocations)
+	var sh_size: int = int(q["shadow_size"])
+	var sh_qual: int = int(q["shadow_qual"])
+	if sh_size != _last_shadow_size:
+		RenderingServer.directional_shadow_atlas_set_size(sh_size, true)
+		_last_shadow_size = sh_size
+	if sh_qual != _last_shadow_qual:
+		RenderingServer.directional_soft_shadow_filter_set_quality(sh_qual)
+		_last_shadow_qual = sh_qual
+
 	if _sun_light != null:
 		_sun_light.shadow_enabled = layer_shadows
+		_sun_light.directional_shadow_max_distance = float(q["shadow_dist"])
+		_sun_light.directional_shadow_blend_splits = bool(q["shadow_blend"])
+		if sh_size <= 1024:
+			_sun_light.directional_shadow_split_1 = 0.16
+			_sun_light.directional_shadow_split_2 = 0.38
+			_sun_light.directional_shadow_split_3 = 0.66
+		elif sh_size <= 2048:
+			_sun_light.directional_shadow_split_1 = 0.12
+			_sun_light.directional_shadow_split_2 = 0.30
+			_sun_light.directional_shadow_split_3 = 0.58
+		else:
+			_sun_light.directional_shadow_split_1 = 0.07
+			_sun_light.directional_shadow_split_2 = 0.20
+			_sun_light.directional_shadow_split_3 = 0.47
 		if not _is_compat_renderer:
-			_sun_light.shadow_contact_shadows_allow = layer_shadows
+			_sun_light.shadow_contact_shadows_allow = layer_shadows and (quality_preset != QualityPreset.PERFORMANCE)
 		_sun_light.light_color = SUN_COLOR_RAIN if weather_rain else SUN_COLOR_DRY
 		_sun_light.light_energy = SUN_ENERGY_RAIN if weather_rain else SUN_ENERGY_DRY
 		_sun_light.shadow_blur = SUN_SHADOW_BLUR_RAIN if weather_rain else SUN_SHADOW_BLUR_DRY
 
-	if _rain_system != null and _rain_system.has_method("set_active"):
-		_rain_system.call("set_active", particles_active)
+	if _rain_system != null:
+		if _rain_system.has_method("set_density_scale"):
+			_rain_system.call("set_density_scale", float(q["density"]))
+		if _rain_system.has_method("set_active"):
+			_rain_system.call("set_active", particles_active)
 
 	if _world_env != null and _world_env.environment != null:
 		var env: Environment = _world_env.environment
@@ -369,8 +573,9 @@ func apply_environment_state() -> void:
 			sky_mat.set_shader_parameter("cloud_density", eff_density)
 			sky_mat.set_shader_parameter("cloud_speed", eff_speed)
 			sky_mat.set_shader_parameter("storm_darkness", eff_darkness)
+			sky_mat.set_shader_parameter("fast_clouds", bool(q["fast_clouds"]))
+			sky_mat.set_shader_parameter("cloud_steps", int(q["cloud_steps"]))
 
-		# AgX tone mapping with locked manual exposure (auto_exposure_enabled = false).
 		env.tonemap_mode = Environment.TONE_MAPPER_AGX
 		env.tonemap_exposure = EXPOSURE_RAIN if weather_rain else EXPOSURE_DRY
 		env.tonemap_agx_contrast = AGX_CONTRAST_RAIN if weather_rain else AGX_CONTRAST_DRY
@@ -379,39 +584,37 @@ func apply_environment_state() -> void:
 			ca.auto_exposure_enabled = false
 			ca.exposure_multiplier = 1.0
 
-		if _is_compat_renderer:
-			# OpenGL3 Compatibility fallback: disable Forward+-only GI/SSR/contact effects cleanly.
+		var use_gi: bool = layer_gi and bool(q["use_gi"]) and not _is_compat_renderer
+		var use_ssr: bool = weather_rain and layer_ssr and bool(q["use_ssr"]) and not _is_compat_renderer
+
+		if _is_compat_renderer or not use_gi:
 			env.sdfgi_enabled = false
 			env.ssil_enabled = false
 			env.ssao_enabled = false
-			env.ssr_enabled = false
 			env.volumetric_fog_enabled = false
 			env.ambient_light_sky_contribution = 0.85 if weather_rain else 0.72
 			env.ambient_light_energy = 0.96 if weather_rain else 0.54
-			if _probes_root != null:
+			if _is_compat_renderer and _probes_root != null:
 				_probes_root.visible = false
 		else:
-			# Global Illumination (SDFGI + SSIL + Multi-Bounce SSAO)
-			env.sdfgi_enabled = layer_gi
-			env.ssil_enabled = layer_gi
-			env.ssao_enabled = layer_gi
-			if layer_gi:
-				env.ambient_light_sky_contribution = AMBIENT_SKY_CONTRIB_RAIN_GI if weather_rain else AMBIENT_SKY_CONTRIB_GI
-				env.ambient_light_energy = AMBIENT_ENERGY_RAIN_GI if weather_rain else AMBIENT_ENERGY_GI
-				env.sdfgi_energy = 1.38 if weather_rain else 1.12
-			else:
-				env.ambient_light_sky_contribution = AMBIENT_SKY_CONTRIB_BASE
-				env.ambient_light_energy = AMBIENT_ENERGY_BASE
+			env.sdfgi_enabled = true
+			env.sdfgi_min_cell_size = float(q["sdfgi_cell"])
+			env.ssil_enabled = true
+			env.ssao_enabled = true
+			env.ambient_light_sky_contribution = AMBIENT_SKY_CONTRIB_RAIN_GI if weather_rain else AMBIENT_SKY_CONTRIB_GI
+			env.ambient_light_energy = AMBIENT_ENERGY_RAIN_GI if weather_rain else AMBIENT_ENERGY_GI
+			env.sdfgi_energy = 1.38 if weather_rain else 1.12
+			env.volumetric_fog_enabled = false
 
-			# Screen Space Reflections (active in Rain Mode, clean matte tarmac in Sunny Mode)
-			env.ssr_enabled = weather_rain and layer_ssr
-			env.ssr_max_steps = 128
+		if _is_compat_renderer or not use_ssr:
+			env.ssr_enabled = false
+		else:
+			env.ssr_enabled = true
+			env.ssr_max_steps = int(q["ssr_steps"])
 			env.ssr_fade_in = 0.12
 			env.ssr_fade_out = 1.6
 			env.ssr_depth_tolerance = 0.25
-			env.volumetric_fog_enabled = false
 
-		# Physically grounded HDR Glow / Bloom (wider damp-air halo in Rain Mode, tight crisp glint in Sunny Mode)
 		env.glow_enabled = layer_bloom
 		env.glow_normalized = true
 		env.glow_blend_mode = Environment.GLOW_BLEND_MODE_SCREEN
@@ -435,7 +638,6 @@ func apply_environment_state() -> void:
 		env.glow_strength = GLOW_STRENGTH_RAIN if weather_rain else GLOW_STRENGTH_DRY
 		env.glow_bloom = GLOW_BLOOM_RAIN if weather_rain else GLOW_BLOOM_DRY
 
-		# Atmospheric depth fog (volumetric fog stays OFF)
 		env.fog_enabled = true
 		if weather_rain:
 			env.fog_light_color = Color(0.36, 0.41, 0.47, 1.0)
@@ -448,22 +650,24 @@ func apply_environment_state() -> void:
 		env.fog_aerial_perspective = 0.55
 		env.fog_sky_affect = 0.0
 
-	# Subtle corner vignette toggled cleanly with layer_bloom.
 	if _vignette_rect != null:
 		_vignette_rect.visible = layer_bloom
 		var vmat := _vignette_rect.material as ShaderMaterial
 		if vmat != null:
 			vmat.set_shader_parameter("vignette_strength", VIGNETTE_STRENGTH_RAIN if weather_rain else VIGNETTE_STRENGTH_DRY)
 
-	# Drive wet asphalt shader uniforms.
 	if asphalt_material != null:
 		asphalt_material.set_shader_parameter("track_wetness", wet)
 		asphalt_material.set_shader_parameter("puddle_coverage", puddle_coverage)
 		asphalt_material.set_shader_parameter("puddle_scale", puddle_scale)
 		asphalt_material.set_shader_parameter("ripple_strength", ripple_strength)
 		asphalt_material.set_shader_parameter("ripple_speed", ripple_speed)
+		var use_fb: bool = weather_rain and (bool(q["asphalt_fallback"]) or not layer_ssr)
+		asphalt_material.set_shader_parameter("compat_reflection_fallback", use_fb)
+		if weather_rain:
+			asphalt_material.set_shader_parameter("fallback_sky_zenith", Color(0.18, 0.22, 0.28, 1.0))
+			asphalt_material.set_shader_parameter("fallback_sky_horizon", Color(0.32, 0.37, 0.44, 1.0))
 
-	# Dampen surrounding track surfaces & tune HDR car lights for AgX bloom.
 	if curb_red_material != null:
 		curb_red_material.albedo_color = Color(0.54, 0.09, 0.08, 1.0) if weather_rain else Color(0.76, 0.14, 0.12, 1.0)
 		curb_red_material.roughness = 0.38 if weather_rain else 1.0
